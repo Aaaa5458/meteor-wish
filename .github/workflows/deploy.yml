@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -30,19 +28,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Try enabling GitHub Pages (legacy main / root)
+      - name: Try enabling GitHub Pages (legacy)
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           code=$(curl -s -o /tmp/pages.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages")
           echo "GET /pages -> HTTP $code"
-          if [ "$code" = "404" ]; then
-            curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              -d '{"build_type":"legacy","source":{"branch":"main","path":"/"}}' \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages" || true
-            echo
-          fi
 
       - name: Fetch source and asset bundle (first run)
         run: |
@@ -100,8 +92,8 @@ jobs:
           git pull --rebase origin main || true
           git push origin HEAD:main
 
-      # 兼容当前 Pages 设置：Source 是 legacy main / (root)，把 dist/ 单文件产物同步回 main 根目录
-      - name: Publish production build to main root (Pages legacy main/root)
+      # 把同一份 dist/ 单文件产物同步回 main 根目录（保持 main 根 index.html 同为构建产物）
+      - name: Publish production build to main root
         run: |
           set -euo pipefail
           cp dist/index.html index.html
@@ -118,7 +110,7 @@ jobs:
             echo "main root updated with dist/ production build."
           fi
 
-      # 同时把同一份 dist/ 发布到 gh-pages 分支根目录（如 Pages Source 切到 gh-pages / (root) 可直接服务）
+      # 同时把同一份 dist/ 发布到 gh-pages 分支根目录（当前 Pages Source 即 gh-pages / (root)，推送后自动构建生效）
       - name: Publish production build to gh-pages branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -133,27 +125,3 @@ jobs:
           git commit -m "chore: deploy production meteor-wish build to gh-pages [skip ci]"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:gh-pages
           echo "gh-pages branch updated with dist/ production build."
-
-      - name: Setup Pages (enable if needed)
-        id: pages
-        continue-on-error: true
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        continue-on-error: true
-        uses: actions/deploy-pages@v4

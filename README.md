@@ -101,6 +101,8 @@ python3 scripts/check.py            # 交互冒烟测试
 
 ## 部署
 
-推送到 `main` 后由 GitHub Actions 自动构建并发布；产物同时写入 `main` 根目录（Pages Source: `main / (root)`）与 `gh-pages` 分支。
+推送到 `main` 后由 GitHub Actions 自动构建并发布：`dist/index.html` 同时写入 `main` 根目录与 `gh-pages` 分支根目录（两处均为构建后的单文件成品）。
 
-若 Pages 尚未开启：进入仓库 **Settings → Pages**，Source 选择 **Deploy from a branch**，Branch 选 `main`、目录选 `/ (root)`，保存即可。线上地址：<https://aaaa5458.github.io/meteor-wish/>。
+GitHub Pages 已启用，Source 为 **Deploy from a branch → `gh-pages` / `/ (root)`**；Actions 推送 `gh-pages` 后由 Pages 自动构建生效。线上地址：<https://aaaa5458.github.io/meteor-wish/>。
+
+> 说明：工作流不再调用 `actions/deploy-pages`（仓库 `github-pages` 环境保护规则只允许 `gh-pages` 分支部署，用 `deploy-pages` 会报 `Branch "main" is not allowed to deploy`），仅保留「构建 → 回写 main → 推送 gh-pages」三个步骤。
