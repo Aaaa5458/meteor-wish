@@ -713,16 +713,19 @@
     restart();
   }
 
+  // 仅 R 键重播；弹窗打开、输入框内或带修饰键时不触发，避免误触
   document.addEventListener("keydown", function (e) {
-    if (e.key === "r" || e.key === "R") restart();
+    if (dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    var tgt = e.target;
+    if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.isContentEditable)) return;
+    if (e.key === "r" || e.key === "R") {
+      e.preventDefault();
+      restart();
+    }
   });
 
-  document.addEventListener("click", function (e) {
-    if (dialog.open) return;
-    if (e.target.closest(".ctl")) return;
-    restart();
-  });
-
+  // 注意：页面不再监听全局 click 重播。画面空白、文字、控件容器与弹窗的点击都不会重启，
+  // 只有明确的「重播」按钮（#btn-replay）与 R 键会从头播放。
   btnReplay.addEventListener("click", function (e) { e.stopPropagation(); restart(); });
 
   /* ---- 心愿编辑 ---- */
