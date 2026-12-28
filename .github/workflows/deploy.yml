@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # 完整源码 + 二进制素材包（背景图、字体子集、OG 图、图标）；仅当仓库缺少源文件/素材时下载一次
-  SOURCE_BUNDLE_URL: "https://aka.doubaocdn.com/s/nvcT71ZKvR"
+  SOURCE_BUNDLE_URL: "https://aka.doubaocdn.com/s/Ki7KBH5SVr"
 
 jobs:
   build:
@@ -28,24 +28,30 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Try enabling GitHub Pages (legacy)
+      - name: Try enabling GitHub Pages (legacy main / root)
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           code=$(curl -s -o /tmp/pages.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages")
           echo "GET /pages -> HTTP $code"
+          if [ "$code" = "404" ]; then
+            curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              -d '{"build_type":"legacy","source":{"branch":"main","path":"/"}}' \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages" || true
+            echo
+          fi
 
       - name: Fetch source and asset bundle (first run)
         run: |
           set -euo pipefail
-          if [ ! -f .bundle-v3 ]; then
-            echo "Bundle marker .bundle-v3 missing: downloading v3 source/assets bundle..."
+          if [ ! -f .bundle-v4 ]; then
+            echo "Bundle marker .bundle-v4 missing: downloading v4 source/assets bundle..."
             curl -fsSL --retry 5 --retry-delay 4 --retry-all-errors -o /tmp/mw-source.zip "$SOURCE_BUNDLE_URL"
             unzip -oq /tmp/mw-source.zip -d .
-            touch .bundle-v3
+            touch .bundle-v4
           else
-            echo "v3 sources and assets already present."
+            echo "v4 sources and assets already present."
           fi
           test -f README.md
           test -f index.html
@@ -82,18 +88,18 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          touch .nojekyll .bundle-v3
+          touch .nojekyll .bundle-v4
           git add -A
           if git diff --cached --quiet; then
             echo "Nothing new to commit."
             exit 0
           fi
-          git commit -m "fix: restrict replay to button/R key, rebuild site [skip ci]"
+          git commit -m "feat: dense meteors, single video copy, rebuild site [skip ci]"
           git pull --rebase origin main || true
           git push origin HEAD:main
 
       # 把同一份 dist/ 单文件产物同步回 main 根目录（保持 main 根 index.html 同为构建产物）
-      - name: Publish production build to main root
+      - name: Publish production build to main root (main root)
         run: |
           set -euo pipefail
           cp dist/index.html index.html
