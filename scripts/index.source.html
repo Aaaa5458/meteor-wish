@@ -55,6 +55,57 @@
     <button id="btn-replay" class="ctl" type="button" title="重播">↻ <span class="ctl-label">重播</span></button>
   </div>
 
+  <!-- 祝福星海入口：终帧后出现，避开左下竖排控件 -->
+  <div id="wish-dock">
+    <span id="wish-count" class="wish-count">正在数星…</span>
+    <button id="btn-wish-entry" class="ctl wish-entry" type="button">✎ <span class="ctl-label">写下我的新年祝福</span></button>
+  </div>
+
+  <!-- 已有祝福星层：高于 canvas，低于文案与控件 -->
+  <div id="wish-layer" aria-hidden="true"></div>
+
+  <!-- 祝福表单弹窗 -->
+  <dialog id="wish-dialog" role="dialog" aria-modal="true" aria-labelledby="wish-dialog-title">
+    <div class="wish-panel" role="document">
+      <button id="wish-close" class="wish-close" type="button" aria-label="关闭弹窗">×</button>
+      <div id="wish-form-view">
+        <h2 id="wish-dialog-title">写下我的新年祝福</h2>
+        <p class="wish-hint">公开显示，请勿填写隐私。</p>
+        <label class="wish-field">
+          <span>名字 <em id="name-count">0/12</em></span>
+          <input id="wish-name" type="text" maxlength="12" autocomplete="off" placeholder="怎么称呼你">
+        </label>
+        <label class="wish-field">
+          <span>祝福语 <em id="msg-count">0/50</em></span>
+          <textarea id="wish-message" rows="3" maxlength="50" placeholder="把新年心愿写在这里"></textarea>
+        </label>
+        <p id="wish-error" class="wish-error" role="alert" hidden></p>
+        <div class="wish-actions">
+          <button id="wish-cancel" class="dlg-btn" type="button">取消</button>
+          <button id="wish-submit" class="dlg-btn primary" type="button">放一颗愿望星 ✦</button>
+        </div>
+      </div>
+      <div id="wish-success-view" hidden>
+        <h2>你的愿望星已升空</h2>
+        <p id="wish-success-count" class="wish-success-text">你是第 1 颗愿望星</p>
+        <div class="wish-actions">
+          <button id="wish-close-card" class="dlg-btn" type="button">看看星海</button>
+          <button id="wish-again" class="dlg-btn primary" type="button">再写一颗</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 祝福星卡 -->
+  <div id="wish-card" role="dialog" aria-modal="true" aria-labelledby="wish-card-name" hidden>
+    <div class="wish-panel card-panel" role="document">
+      <button id="wish-card-close" class="wish-close" type="button" aria-label="关闭星卡">×</button>
+      <h3 id="wish-card-name" class="card-name"></h3>
+      <p id="wish-card-message" class="card-message"></p>
+      <p id="wish-card-date" class="card-date"></p>
+    </div>
+  </div>
+
   <script src="src/app.js"></script>
 </body>
 </html>

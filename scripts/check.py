@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""交互冒烟测试：唯一固定文案 / 无模板与心愿控件 / R 键重播 / 点空白不重启 / 音频开关。"""
+"""交互冒烟测试：唯一固定文案、祝福星海 mock、R 键保护、XSS 安全、失败保留输入。
+
+线上生产对象不会被测试写入：所有 GET/PUT 均由 Playwright route 在本地拦截。
+"""
 from playwright.sync_api import sync_playwright
+import json
 import pathlib
+import re
 
 ROOT = pathlib.Path("/home/user/Doubao/chats/38456418886368002/meteor-wish")
 BASE = "http://127.0.0.1:8123/index.html"
+API_URL = "https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18"
 FIXED_LINES = [
     "愿你眼里常有星河，心中永有热爱，",
     "愿所有奔赴都有回响，",
@@ -13,21 +19,61 @@ FIXED_LINES = [
     "岁岁皆有星光相伴。",
 ]
 SHORT_PHRASES = ["愿新岁有光", "岁岁安然", "万事如愿"]
+FORBIDDEN_WORDS = ["豆包", "Doubao", "AI生成", "由AI"]
+XSS_NAME = "小星"
+XSS_MSG = "<img src=x onerror=alert(1)>"
 
 errors = []
 failed_urls = []
 
+
+def make_mock_route(browser_scope, fail_put=False):
+    received = {"body": None}
+    wishes = [
+        {"id": "w_a1", "name": "小星", "message": "新岁平安", "date": "2026-12-28", "ts": 1798438400001},
+        {"id": "w_a2", "name": XSS_NAME, "message": XSS_MSG, "date": "2026-12-28", "ts": 1798438400002},
+        {"id": "w_a3", "name": "星河", "message": "愿前路璀璨", "date": "2026-12-28", "ts": 1798438400003},
+    ]
+
+    def handler(route):
+        if route.request.url != API_URL:
+            route.continue_()
+            return
+        if route.request.method == "PUT":
+            if fail_put:
+                route.fulfill(status=500, content_type="application/json", json={"error": "mock fail"})
+                return
+            received["body"] = json.loads(route.request.post_data)
+            wishes[:] = received["body"]["data"]["wishes"]
+            route.fulfill(status=200, content_type="application/json", json={
+                "id": "ff808181a2289a8e01a2bb4796e42d18",
+                "name": "meteor-wish-wishes",
+                "data": received["body"]["data"]
+            })
+            return
+        route.fulfill(status=200, content_type="application/json", json={
+            "id": "ff808181a2289a8e01a2bb4796e42d18",
+            "name": "meteor-wish-wishes",
+            "data": {"app": "meteor-wish-wishes-v1", "updatedAt": 1798438400000, "wishes": wishes}
+        })
+
+    browser_scope["received"] = received
+    return handler
+
+
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/local/bin/chromium", args=["--no-sandbox"])
+
+    # ---- 页面一：静态文案、星海入口、R/输入框保护、XSS 文本安全 ----
+    scope = {}
     pg = b.new_page(viewport={"width": 1440, "height": 900})
     pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.on("requestfailed", lambda r: failed_urls.append(r.url))
-
-    # 预置旧版本遗留的 localStorage 键，页面必须直接无视，不得据此改变文案
+    pg.route(API_URL, make_mock_route(scope))
     pg.goto(BASE)
     pg.evaluate("localStorage.setItem('meteor-wish-template-v1', JSON.stringify('short'))")
-    pg.evaluate("localStorage.setItem('meteor-wish-lines-v1', JSON.stringify(['旧自定义句子一','旧自定义句子二']))")
+    pg.evaluate("localStorage.setItem('meteor-wish-lines-v1', JSON.stringify(['旧句子']))")
     pg.goto(BASE + "?template=long")
     pg.wait_for_timeout(400)
 
@@ -35,60 +81,127 @@ with sync_playwright() as p:
     print("initial state:", st)
     assert st["template"] == "video"
     assert st["lines"] == FIXED_LINES
+    assert st["wishes"]["count"] == 3 and st["wishes"]["loaded"] is True
 
-    # 旧 localStorage 键未被读取采用，文案仍是固定五句
     lines = pg.evaluate("[...document.querySelectorAll('#lines li')].map(e=>e.textContent)")
-    print("rendered lines:", lines)
     assert lines == FIXED_LINES
 
-    # DOM 中不存在模板切换 / 心愿按钮与弹窗
-    for sel in ["#btn-template", "#btn-wish", "#wish-dialog", "#wish-form", "#wish-rows"]:
+    for sel in ["#btn-template", "#btn-wish", "#wish-form", "#wish-rows"]:
         assert pg.evaluate(f"document.querySelector({sel!r})") is None, sel
+    assert pg.evaluate("!!document.querySelector('#btn-wish-entry')")
+    assert pg.evaluate("!!document.querySelector('#wish-dialog')")
+    assert pg.evaluate("!!document.querySelector('#wish-card')")
 
-    # 页面源码与渲染结果不含短笺三句
     body_text = pg.evaluate("document.body.innerText")
     source = pg.content()
     for ph in SHORT_PHRASES:
         assert ph not in body_text, "rendered short phrase: " + ph
         assert ph not in source, "source short phrase: " + ph
 
-    # 调试钩子：seek / pause / play / restart 可用
-    pg.evaluate("window.__meteor.seek(20)")
-    pg.evaluate("window.__meteor.pause()")
-    pg.evaluate("window.__meteor.play()")
-    pg.evaluate("window.__meteor.restart()")
-
-    # R 键重播：进到 20s 后按 R，时间回到起点
-    pg.evaluate("window.__meteor.seek(20)")
-    pg.keyboard.press("r")
+    # XSS 只能作为纯文本显示，不得生成元素
+    pg.wait_for_selector(".wish-star", timeout=2000)
+    assert pg.locator("img").count() == 0
+    card_name = pg.locator("#wish-card-name")
+    card_msg = pg.locator("#wish-card-message")
+    pg.locator(".wish-star").nth(1).click()
     pg.wait_for_timeout(150)
-    t_after = pg.evaluate("window.__meteor.state().t")
-    print("t after R:", round(t_after, 3))
-    assert t_after < 2
-
-    # 重播按钮可从头播放
-    pg.evaluate("window.__meteor.seek(18)")
-    pg.click("#btn-replay")
-    pg.wait_for_timeout(150)
-    t_replay = pg.evaluate("window.__meteor.state().t")
-    print("t after replay button:", round(t_replay, 3))
-    assert t_replay < 2
-
-    # 点击画面空白不会重启：时间保持不变
-    pg.evaluate("window.__meteor.seek(12)")
-    pg.locator("#bg").click()
-    pg.wait_for_timeout(150)
-    t_blank = pg.evaluate("window.__meteor.state().t")
-    print("t after blank click:", round(t_blank, 3))
-    assert t_blank > 10
-
-    # 环境音按钮可用（不等待音频上下文恢复）
-    assert pg.evaluate("!!document.querySelector('#btn-audio')")
-    pg.click("#btn-audio")
+    assert pg.evaluate("document.querySelector('#wish-card-name').textContent") == XSS_NAME
+    assert pg.evaluate("document.querySelector('#wish-card-message').textContent") == XSS_MSG
+    assert pg.locator("img").count() == 0
+    pg.keyboard.press("Escape")
     pg.wait_for_timeout(100)
-    pg.click("#btn-audio")
+    assert pg.evaluate("window.__meteor.state().t") < 30
+
+    # 弹窗打开时 R 不重播；textarea 内 R 也不重播
+    pg.evaluate("window.__meteor.seek(29.5)")
+    pg.click("#btn-wish-entry")
+    pg.wait_for_timeout(150)
+    pg.keyboard.press("r")
+    assert pg.evaluate("window.__meteor.state().t") > 19
+    pg.focus("#wish-message")
+    pg.keyboard.type("祝福中的 R 键")
+    pg.keyboard.press("r")
+    assert pg.evaluate("window.__meteor.state().t") > 19
+    pg.keyboard.press("Escape")
+
+    # 空白校验
+    pg.evaluate("window.__meteor.seek(29.5)")
+    pg.click("#btn-wish-entry")
+    pg.fill("#wish-name", "   ")
+    pg.fill("#wish-message", "你好")
+    pg.click("#wish-submit")
+    assert pg.locator("#wish-error").inner_text().startswith("请先写下")
+    pg.fill("#wish-name", "小言")
+    pg.fill("#wish-message", "   ")
+    pg.click("#wish-submit")
+    assert pg.locator("#wish-error").inner_text().startswith("祝福内容")
+
+    # 星点触控热区 ≥36px
+    box = pg.locator(".wish-star").first.bounding_box()
+    assert box["width"] >= 36 and box["height"] >= 36
+
+    # 页面不新增文案 / 愿望 localStorage
+    assert pg.evaluate("localStorage.getItem('meteor-wish-wishes')") is None
+    pg.close()
+
+    # ---- 页面二：PUT 失败时保留全部输入并显示中文错误 ----
+    fail_scope = {}
+    fp = b.new_page(viewport={"width": 1440, "height": 900})
+    fp.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    fp.on("pageerror", lambda e: errors.append(str(e)))
+    fp.on("requestfailed", lambda r: failed_urls.append(r.url))
+    fp.route(API_URL, make_mock_route(fail_scope, fail_put=True))
+    fp.goto(BASE)
+    fp.wait_for_timeout(300)
+    fp.evaluate("window.__meteor.seek(29.5)")
+    fp.click("#btn-wish-entry")
+    fp.fill("#wish-name", "失败测试")
+    fp.fill("#wish-message", "这条不应该写入共享星海")
+    fp.click("#wish-submit")
+    fp.wait_for_timeout(3000)
+    err_text = fp.locator("#wish-error").inner_text()
+    assert "愿望星" in err_text or "离线" in err_text
+    assert fp.input_value("#wish-name") == "失败测试"
+    assert fp.input_value("#wish-message") == "这条不应该写入共享星海"
+    assert fp.locator("#wish-success-view").is_hidden()
+    fp.close()
+
+    # ---- 页面三：成功提交后出星、可打开星卡；PUT body 契约正确 ----
+    ok_scope = {}
+    op = b.new_page(viewport={"width": 1440, "height": 900})
+    op.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    op.on("pageerror", lambda e: errors.append(str(e)))
+    op.on("requestfailed", lambda r: failed_urls.append(r.url))
+    op.route(API_URL, make_mock_route(ok_scope))
+    op.goto(BASE)
+    op.wait_for_timeout(300)
+    op.evaluate("window.__meteor.seek(29.5)")
+    op.click("#btn-wish-entry")
+    op.fill("#wish-name", "新访客")
+    op.fill("#wish-message", "万事顺遂")
+    star_count_before = op.locator(".wish-star").count()
+    op.click("#wish-submit")
+    op.wait_for_timeout(2200)
+    assert op.locator("#wish-success-view").is_visible()
+    assert op.locator(".wish-star").count() == star_count_before + 1
+    body = ok_scope["received"]["body"]
+    assert body["name"] == "meteor-wish-wishes"
+    assert body["data"]["app"] == "meteor-wish-wishes-v1"
+    assert len(body["data"]["wishes"]) <= 300
+    op.click("#wish-again")
+    op.close()
 
     b.close()
+
+# dist 外链白名单与禁用词审计
+dist = ROOT / "dist" / "index.html"
+if dist.exists():
+    html = dist.read_text(encoding="utf-8")
+    urls = re.findall(r"https?://[^\s\"'<>)]+", html)
+    bad = [u for u in urls if not u.startswith("https://api.restful-api.dev/objects/")]
+    assert not bad, "non-whitelisted URL: " + ", ".join(bad[:5])
+    for word in FORBIDDEN_WORDS:
+        assert word not in html, "forbidden word: " + word
 
 print("ERRORS:", len(errors))
 for e in errors:

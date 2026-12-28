@@ -53,8 +53,22 @@
 ## 四、交互（叠加在默认效果之上，不改变默认画面）
 1. **重播**：仅明确的「↻ 重播」按钮（30s 后底部出现）或 `R` 键从光窗开场重播；点击画面任意处不重播。输入框内 / 带修饰键时 `R` 不触发。
 2. **环境音**：默认关闭；一个小的音乐开关按钮，点击后用 WebAudio 合成柔和空灵 pad + 稀疏风铃声（不加载任何外部音频）。再次点击关闭。
-3. 任何时刻不得出现「豆包 / Doubao / AI生成 / 由AI」等字样；页面不得发起任何外部网络请求（离线单文件 0 外链，字体/图片全部内嵌）。
-4. 文案固定为第一节五句 + 标题 + 结尾；页面不提供模板切换或心愿编辑入口，不读取旧版本 localStorage 模板 / 心愿键。
+3. 任何时刻不得出现「豆包 / Doubao / AI生成 / 由AI」等字样；离线单文件内字体 / 图片全部内嵌。外链白名单仅 `https://api.restful-api.dev/objects/` 前缀，其它 `http(s)://` 必须为 0。
+4. 文案固定为第一节五句 + 标题 + 结尾；页面不提供模板切换入口，不读取旧版本 localStorage 模板 / 心愿键，也不使用 localStorage 保存愿望。
+
+## 四附、祝福星海（2026-12-28 增补）
+
+- 共享对象：`https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18`；PUT body 的 `name` 固定 `meteor-wish-wishes`，`data.app` 固定 `meteor-wish-wishes-v1`。
+- 每条 wish：`{id, name, message, date:"YYYY-MM-DD", ts:毫秒}`；id 为不可猜测短串；按 `ts` 升序，最多 300 条，超出丢弃最旧。
+- 写入必须读-改-写：GET 最新 → 同 id 幂等 → append → 排序截断 → PUT → 450ms 后 GET 校验；失败最多重试 5 次，随机退避 120–500ms。
+- 名字 Unicode 字符 ≤12，祝福语 ≤50；trim 后纯空白报错；非法字段、超限或非字符串项读取时过滤。
+- 所有用户内容只能 `textContent` / `setAttribute` 写入，禁止 innerHTML 拼接；XSS 载荷不得生成元素。
+- 终帧 `t>=30.0` 显示 `#wish-dock`；`t>=28.0`（或 reduced-motion）星层 active。星点暖金 65% / 柔白 35%，呼吸闪烁与极轻微漂移，区别于斜向快速流星；热区桌面 ≥36px、手机 ≥40px。
+- 星点位置基于 wish.id 稳定 hash + 拒绝采样，避开 `#title`、`#lines`、`#finale`、`#controls`、`#wish-dock`；resize 后保持稳定相对布局，不遮挡标题五句与「元旦快乐！」。
+- 成功提交后不 reload、不自动关闭弹窗；弹窗切成功态，新星从约 `(0.5W, 0.88H)` 沿银河曲线 2.4–3.0s 升空落位，落位后可点击并轻微脉冲一次。
+- 星卡显示名字、祝福语、日期；弹窗 / 星卡打开期间 R 键不重播；Esc 先关闭弹窗 / 星卡；输入框内 R 不被吃掉。
+- 离线或 API 失败时可预览动画与表单；失败保留全部输入、显示中文错误，不假装成功，不在本地伪造愿望星。
+- `window.__meteor.state().wishes = {count, loaded, error}`；`refreshWishes()` 供测试与手动刷新。
 
 ## 五、工程结构与资产契约
 
@@ -69,6 +83,7 @@ meteor-wish/
     favicon-64.png / apple-touch-icon.png(180) / icon-512.png
   src/style.css, src/app.js      纯原生 HTML/CSS/JS（canvas + requestAnimationFrame），不用框架
   scripts/build-standalone.mjs   把 css/js/字体/背景 base64 内联，产出 dist/index.html（=「流星寄语-元旦快乐-离线单文件.html」）
+  scripts/wish_sea_shots.py      祝福星海 mock 截图、布局校验与 report.json
   dist/index.html                单文件站点（GitHub Pages 直接发布这一个文件）
   artifacts/                     参考帧、预览截图、字体候选、规格
 ```

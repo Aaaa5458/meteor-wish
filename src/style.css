@@ -228,6 +228,263 @@ html, body {
   #btn-replay .ctl-label { display: inline; }
 }
 
+/* ---------- 祝福星海入口 ---------- */
+#wish-dock {
+  position: fixed;
+  right: calc(18 * var(--u));
+  bottom: calc(18 * var(--u) + env(safe-area-inset-bottom));
+  z-index: 6;
+  display: flex;
+  gap: calc(10 * var(--u));
+  align-items: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+#wish-dock.ready {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.wish-count {
+  font-size: calc(14 * var(--u));
+  color: var(--ink-soft);
+  opacity: 0.75;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.wish-entry {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---------- 祝福星层 ---------- */
+#wish-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.wish-star {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  transform: scale(0.55);
+  transition:
+    opacity 0.9s ease,
+    transform 0.9s ease,
+    left var(--rise, 0s) ease-out,
+    top var(--rise, 0s) ease-out;
+}
+#wish-layer.active .wish-star {
+  opacity: 1;
+  transform: scale(1);
+}
+.wish-star:focus-visible {
+  outline: 1px solid rgba(255, 224, 170, 0.8);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+.wish-star .core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  animation: wishBreath var(--breath, 3.4s) ease-in-out infinite;
+}
+.wish-star.warm .core {
+  background: #ffd9a0;
+  box-shadow:
+    0 0 10px 3px rgba(255, 217, 160, 0.65),
+    0 0 22px rgba(255, 200, 130, 0.32);
+}
+.wish-star.white .core {
+  background: #fff4ea;
+  box-shadow:
+    0 0 10px 3px rgba(255, 244, 234, 0.55),
+    0 0 20px rgba(220, 232, 255, 0.28);
+}
+.wish-star.drift { animation: wishDrift var(--drift, 11s) ease-in-out infinite alternate; }
+.wish-star.pulse-once .core { animation: wishPulseOnce 1.2s ease-out 0.15s; }
+@keyframes wishBreath {
+  0%, 100% { opacity: 0.65; transform: translate(-50%, -50%) scale(0.9); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+}
+@keyframes wishDrift {
+  from { margin-top: -18px; margin-left: -18px; }
+  to { margin-top: calc(-18px - var(--dy, 6px)); margin-left: calc(-18px + var(--dx, 6px)); }
+}
+@keyframes wishPulseOnce {
+  0% { box-shadow: 0 0 8px 2px rgba(255, 217, 160, 0.55); transform: translate(-50%, -50%) scale(1); }
+  60% { box-shadow: 0 0 18px 6px rgba(255, 217, 160, 0.7); transform: translate(-50%, -50%) scale(1.5); }
+  100% { transform: translate(-50%, -50%) scale(1); }
+}
+
+/* ---------- 弹窗 / 星卡 ---------- */
+#wish-dialog[open] {
+  position: fixed;
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(92vw, 420px);
+  max-height: 88vh;
+  overflow: auto;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+#wish-dialog {
+  border: 1px solid rgba(180, 205, 255, 0.25);
+  background: rgba(12, 18, 42, 0.94);
+  color: var(--ink);
+  border-radius: calc(16 * var(--u));
+  padding: 0;
+  max-width: min(92vw, 420px);
+  backdrop-filter: blur(10px);
+}
+#wish-dialog::backdrop { background: rgba(4, 8, 22, 0.55); }
+.wish-panel {
+  position: relative;
+  padding: calc(22 * var(--u));
+}
+.wish-close {
+  position: absolute;
+  right: calc(12 * var(--u));
+  top: calc(12 * var(--u));
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-soft);
+  font-size: calc(20 * var(--u));
+  cursor: pointer;
+}
+.wish-panel h2 {
+  font-size: calc(19 * var(--u));
+  font-weight: 600;
+  margin-bottom: calc(8 * var(--u));
+}
+.wish-hint {
+  font-size: calc(13 * var(--u));
+  color: var(--ink-soft);
+  opacity: 0.75;
+  margin-bottom: calc(14 * var(--u));
+}
+.wish-field {
+  display: block;
+  margin-bottom: calc(12 * var(--u));
+}
+.wish-field > span {
+  display: flex;
+  justify-content: space-between;
+  font-size: calc(14 * var(--u));
+  color: var(--ink-soft);
+  margin-bottom: calc(6 * var(--u));
+}
+.wish-field em { font-style: normal; opacity: 0.6; }
+.wish-field input,
+.wish-field textarea {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(180, 205, 255, 0.25);
+  border-radius: calc(10 * var(--u));
+  color: var(--ink);
+  padding: calc(10 * var(--u)) calc(12 * var(--u));
+  font-size: calc(15 * var(--u));
+  font-family: inherit;
+  resize: none;
+}
+.wish-field input:focus,
+.wish-field textarea:focus {
+  outline: none;
+  border-color: rgba(180, 205, 255, 0.6);
+}
+.wish-error {
+  min-height: 1.4em;
+  font-size: calc(13 * var(--u));
+  color: #ffc7c7;
+  margin: calc(4 * var(--u)) 0 calc(8 * var(--u));
+}
+.wish-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: calc(10 * var(--u));
+  margin-top: calc(16 * var(--u));
+}
+.dlg-btn {
+  border: 1px solid rgba(180, 205, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  border-radius: calc(10 * var(--u));
+  padding: calc(10 * var(--u)) calc(18 * var(--u));
+  min-height: 40px;
+  font-size: calc(15 * var(--u));
+  font-family: inherit;
+  cursor: pointer;
+}
+.dlg-btn.primary {
+  background: rgba(90, 130, 230, 0.45);
+  border-color: rgba(150, 185, 255, 0.5);
+}
+.dlg-btn:disabled { opacity: 0.35; cursor: default; }
+.wish-success-text { font-size: calc(15 * var(--u)); color: var(--ink-soft); }
+
+#wish-card {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 8, 22, 0.55);
+  padding: calc(18 * var(--u));
+}
+#wish-card.open { display: flex; }
+.card-panel {
+  width: min(92vw, 380px);
+  border: 1px solid rgba(180, 205, 255, 0.25);
+  background: rgba(12, 18, 42, 0.94);
+  border-radius: calc(16 * var(--u));
+  backdrop-filter: blur(10px);
+}
+.card-name {
+  font-size: calc(18 * var(--u));
+  margin-bottom: calc(10 * var(--u));
+}
+.card-message {
+  font-size: calc(16 * var(--u));
+  line-height: 1.6;
+  color: var(--ink-soft);
+  margin-bottom: calc(12 * var(--u));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.card-date {
+  font-size: calc(13 * var(--u));
+  opacity: 0.65;
+}
+
+@media (max-width: 600px) {
+  #wish-dock { gap: 8px; }
+  #wish-dock .wish-count { font-size: 12px; }
+  .wish-entry { min-height: 40px; }
+  .wish-entry .ctl-label { display: inline; font-size: 12px; }
+}
+
 /* ---------- 手机竖屏适配：字号收紧，防止溢出 ---------- */
 @media (max-width: 1023.98px) and (orientation: portrait) {
   #title { font-size: 42px; left: 24px; text-shadow: 0 0 12px rgba(170, 205, 255, 0.5), 0 1px 4px rgba(0, 0, 0, 0.35); }
@@ -249,4 +506,7 @@ body::after {
 /* ---------- 减少动态：直接呈现最终静态画面 ---------- */
 @media (prefers-reduced-motion: reduce) {
   #bg, #title, #lines li, #finale { transition: none; }
+  .wish-star,
+  .wish-star .core,
+  .wish-star.drift { animation: none; }
 }

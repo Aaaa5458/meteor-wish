@@ -76,18 +76,20 @@
     },
     {
       "path": "assets/font-brush.woff2",
-      "bytes": 78848,
-      "glyphs": 268,
+      "bytes": 106212,
+      "glyphs": 336,
       "note": "离线子集：固定文案逐字 + 界面用字 + 数字 0-9 + 常用中英文标点",
       "source": "Ma Shan Zheng OFL, pyftsubset woff2",
-      "subset_required_coverage": "268/272",
+      "subset_required_coverage": "336/342",
       "subset_required_missing": [
         "·"
       ],
       "subset_symbol_fallback": [
         "→",
         "↻",
-        "♪"
+        "♪",
+        "✎",
+        "✦"
       ]
     },
     {

@@ -26,9 +26,16 @@ FRAME_HOOK = """
 })();
 """
 
+API_URL = "https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18"
 errors = []
 failed = []
 result = {"viewports": {}, "console_errors": 0, "failed_requests": 0}
+
+def mock_wishes(route):
+    route.fulfill(status=200, content_type="application/json", json={
+        "id": "mock", "name": "meteor-wish-wishes",
+        "data": {"app": "meteor-wish-wishes-v1", "updatedAt": 1798438400000, "wishes": []}
+    })
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/local/bin/chromium", args=["--no-sandbox"])
@@ -40,6 +47,7 @@ with sync_playwright() as p:
         page.on("pageerror", lambda e, e2=errors: e2.append("pageerror: " + str(e)))
         page.on("requestfailed", lambda r, f=failed: f.append(r.url))
         page.add_init_script(FRAME_HOOK)
+        page.route(API_URL, mock_wishes)
 
         visible_counts = {}
         total_counts = {}

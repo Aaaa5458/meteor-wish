@@ -22,7 +22,7 @@ MANIFEST = ROOT / "assets" / "manifest.json"
 
 # 常用中英文标点与界面符号（字体缺失者回退系统字体，不阻塞构建）
 EXTRA_PUNCT = "，。！；：、「」『』（）《》“”‘’·—…!?()[]{}<>=+-*/%&@#_~^|'\"$"
-UI_SYMBOLS = "♪↻→"
+UI_SYMBOLS = "♪↻→✎✦"
 
 
 def strip_comments(text: str, suffix: str) -> str:

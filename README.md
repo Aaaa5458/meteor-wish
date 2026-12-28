@@ -2,7 +2,7 @@
 
 > 我向流星许愿，愿你眼里常有星河，心中永有热爱；愿前路璀璨，万事顺意，岁岁皆有星光相伴。元旦快乐！
 
-一个可交互的新年祝福动效页面：**圆形光窗 → 银河扩张 → 流星雨 → 逐字手写寄语 → 粒子聚成「元旦快乐！」**。纯原生 HTML / CSS / JavaScript，零框架、零外部请求，桌面与手机自适应。全站仅保留参考视频这一套固定文案，无模板切换、无心愿编辑。
+一个可交互的新年祝福动效页面：**圆形光窗 → 银河扩张 → 流星雨 → 逐字手写寄语 → 粒子聚成「元旦快乐！」**。纯原生 HTML / CSS / JavaScript，零框架；除共享愿望 API 外不发起其它外部请求，桌面与手机自适应。全站仅保留参考视频这一套固定文案，无模板切换。
 
 - 在线体验：<https://aaaa5458.github.io/meteor-wish/>
 - 离线单文件：下载 `dist/index.html`（约 3.5 MB，背景 / 字体 / 脚本全部内联），双击即可在断网环境下播放
@@ -19,7 +19,18 @@
 | 寄语第五行 | 岁岁皆有星光相伴。 |
 | 结尾大字 | 元旦快乐！ |
 
-文案由源码固定，URL 参数、`localStorage` 或旧缓存都不会改变显示内容；页面不读取旧版本遗留的模板 / 自定义心愿键。
+文案由源码固定，URL 参数、`localStorage` 或旧缓存都不会改变显示内容；页面不读取旧版本遗留的模板 / 自定义心愿键，也不使用 `localStorage` 保存文案或愿望。
+
+## 祝福星海（共享愿望）
+
+终帧稳定后，右下角出现低调入口「✎ 写下我的新年祝福」；表单提交后，愿望星会从画面下方沿银河曲线升空，落位为可点击的祝福星。
+
+- **共享对象**：`https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18`；对象 `name` 固定为 `meteor-wish-wishes`，`data.app` 固定为 `meteor-wish-wishes-v1`。
+- **写入流程**：读最新列表 → 追加（同 id 视为幂等）→ 按时间戳排序并保留最多 300 条 → PUT → 等待 450ms 后 GET 校验；最多重试 5 次，退避 120–500ms。
+- **字段与限制**：每条为 `{id, name, message, date, ts}`；名字按 Unicode 字符限 12、祝福语限 50；空白输入不提交；非法或缺字段项在读取时安全过滤。
+- **安全**：名字、祝福语、日期与 aria-label 全部通过 `textContent` / `setAttribute` 写入，不拼接 HTML；XSS 载荷只作为纯文本显示。
+- **离线边界**：`file://` 或 API 不可用时仍可预览动画并打开表单；提交失败保留全部输入并显示中文提示，不会假装成功，也不会在本地伪造已有愿望星。
+- **存储边界**：愿望只保存在共享 API；页面不新增愿望相关 `localStorage` 读写。
 
 ## 动效时间轴（约 30 秒）
 
@@ -40,7 +51,8 @@
 - **重播**：仅左下角「重播」按钮（30s 后出现）或 `R` 键触发；点击画面空白 / 文字 / 控件容器不会重启；输入框内或带修饰键时按 `R` 不会误触
 - **环境音**：♪ 按钮，默认关闭；开启后用 Web Audio 实时合成柔和 Pad + 稀疏风铃，无任何外部音频文件
 - **减少动态**：系统开启「减弱动态效果」（`prefers-reduced-motion`）时直接呈现终画面静态构图
-- **调试**：地址后加 `?t=13.5` 可定帧；控制台 `window.__meteor.seek(秒) / pause() / play() / restart() / state()` 供排查使用
+- **祝福星**：已有愿望星在终帧后错峰浮现，点击星点（或键盘 Enter）打开星卡；弹窗 / 星卡打开期间 `R` 键不触发重播，Esc 先关闭弹窗或星卡。
+- **调试**：地址后加 `?t=13.5` 可定帧；控制台 `window.__meteor.seek(秒) / pause() / play() / restart() / refreshWishes() / state()` 供排查使用；`state().wishes` 返回 `{count, loaded, error}`。
 
 ## 自适应
 
@@ -68,7 +80,8 @@
 │   ├── build-standalone.mjs     # 把 CSS / JS / 背景 / 字体 / 图标 base64 内联，产出 dist/index.html
 │   ├── font-subset.py           # 字体子集生成 + cmap 覆盖核验 + 回写 manifest
 │   ├── shot.py                  # Playwright 定帧截图（固定文案各帧 + 离线终帧）
-│   ├── check.py                 # 交互冒烟测试（唯一文案、控件缺失断言、重播、钩子、音频）
+│   ├── wish_sea_shots.py        # 祝福星海入口 / 表单 / 升空星 / 星卡截图与布局校验（mock API）
+│   ├── check.py                 # 交互冒烟测试（唯一文案、星海 mock、重播保护、XSS、失败保留输入）
 │   ├── metrics.py               # 双端流星同屏数 / 帧间隔 / console 错误 / 字体与 dist 字节采集
 │   ├── record.py                # 0 → 30.5s 定帧序列 + 系统 ffmpeg 合成 recording.webm
 │   └── make-compare.py          # 参考帧与网页定帧上下拼图（artifacts/compare-v3/）
@@ -99,9 +112,12 @@ python3 scripts/make-compare.py     # 生成参考帧对比拼图
 - `compare_t{0.0, 3.0, 4.3, 5.2, 6.0, 13.5, 18.5, 26.0, 29.5}.png`：上为参考视频同帧（1280 宽等比缩放）、下为新版网页定帧（1440×900 同等宽）的上下拼图并标注
 - `recording.webm`：0 → 30.5s 连续时间轴录屏（15fps 定帧采集 + VP9 编码，约 3.3 MB），覆盖开场光窗、流星雨、逐行手写与结尾聚拢
 - `screenshots/`：桌面 1440×900 与手机 390×844 各阶段定帧（固定文案 + 离线终帧），全部 0 console error、0 pageerror、0 failed request
-- `metrics.json`：双端 t=6.0 / 13.5 / 18.5 / 29.5 的 `visible_counts`（与视口矩形相交的可见流星）与 `total_counts`（数组总数）、帧间隔均值 / P95、dist 字节、错误计数、字体子集字节与字形数；`window.__meteor.state()` 返回值含 `meteors`（可见数）与 `meteorsTotal`（总数）
+- `metrics.json`：双端 t=6.0 / 13.5 / 18.5 / 29.5 的 `visible_counts`（与视口矩形相交的可见流星）与 `total_counts`（数组总数）、帧间隔均值 / P95、dist 字节、错误计数、字体子集字节与字形数；`window.__meteor.state()` 返回值含 `meteors`（可见数）、`meteorsTotal`（总数）与 `wishes`
+- `artifacts/wish-sea/`：桌面 / 手机的已有星、入口、表单、升空星、星卡截图与 `report.json`
 
-实测参考值（1440×900 / 390×844）：桌面可见 144–156、总数 152–163，帧间隔均值 17.96ms / P95 16.8ms；手机可见 91–99、总数 97–104，均值 17.34ms / P95 16.8ms；`dist/index.html` 约 3.50 MB，0 外链。
+外链白名单：`dist/index.html` 内仅允许 `https://api.restful-api.dev/objects/` 前缀；其它 `http(s)://` 链接必须为 0；禁用词 `豆包 / Doubao / AI生成 / 由AI` 为 0。
+
+实测参考值（1440×900 / 390×844）：桌面可见 151–160、总数 154–166，帧间隔均值 18.57ms / P95 16.8ms；手机可见 86–99、总数 93–103，均值 17.53ms / P95 16.8ms；`dist/index.html` 约 3.55 MB。
 
 直接修改 `src/` 后重新构建即可；`index.html` 以 `scripts/index.source.html` 为源模板，两者须保持一致。
 

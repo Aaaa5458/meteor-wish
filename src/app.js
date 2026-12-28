@@ -19,6 +19,12 @@
   var LINE_START = [10.6, 13.8, 16.6, 19.4, 22.2];
   var LINE_END   = [13.8, 16.6, 19.4, 22.2, 24.8];
 
+  /* ---------------- 祝福星海共享后端（GET/PUT，不使用 localStorage） ---------------- */
+  var WISH_API_URL = "https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18";
+  var WISH_MAX = 300;
+  var NAME_MAX = 12;
+  var MSG_MAX = 50;
+
   /* ---------------- 时间轴节点（秒） ---------------- */
   var T = {
     portalStart: 0,
@@ -33,7 +39,8 @@
     finaleStart: 25.5,
     finaleEnd: 27.2,
     controlsShow: 27.4,
-    replayShow: 30.0
+    replayShow: 30.0,
+    wishShow: 30.0
   };
 
   /* ---------------- DOM ---------------- */
@@ -49,6 +56,30 @@
   var btnAudio = document.getElementById("btn-audio");
   var btnReplay = document.getElementById("btn-replay");
 
+  var wishDock = document.getElementById("wish-dock");
+  var wishCount = document.getElementById("wish-count");
+  var btnWishEntry = document.getElementById("btn-wish-entry");
+  var wishLayer = document.getElementById("wish-layer");
+  var wishDialog = document.getElementById("wish-dialog");
+  var wishName = document.getElementById("wish-name");
+  var wishMessage = document.getElementById("wish-message");
+  var nameCount = document.getElementById("name-count");
+  var msgCount = document.getElementById("msg-count");
+  var wishError = document.getElementById("wish-error");
+  var wishSubmit = document.getElementById("wish-submit");
+  var wishCancel = document.getElementById("wish-cancel");
+  var wishClose = document.getElementById("wish-close");
+  var wishFormView = document.getElementById("wish-form-view");
+  var wishSuccessView = document.getElementById("wish-success-view");
+  var wishSuccessCount = document.getElementById("wish-success-count");
+  var wishAgain = document.getElementById("wish-again");
+  var wishCloseCard = document.getElementById("wish-close-card");
+  var wishCard = document.getElementById("wish-card");
+  var wishCardName = document.getElementById("wish-card-name");
+  var wishCardMessage = document.getElementById("wish-card-message");
+  var wishCardDate = document.getElementById("wish-card-date");
+  var wishCardClose = document.getElementById("wish-card-close");
+
   var ringCtx = ringCanvas.getContext("2d");
   var ctx = stage.getContext("2d");
 
@@ -58,6 +89,7 @@
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var rafId = 0;
   var lastTs = 0;
+  var wishState = { wishes: [], loaded: false, error: null, submitting: false, dialogOpen: false, cardOpen: false, recent: [] };
 
   function activeLines() {
     return FIXED_LINES;
@@ -95,6 +127,7 @@
 
     layoutCopy();
     buildFinaleTargets();
+    if (wishLayer) relayoutWishStars();
   }
 
   function layoutCopy() {
@@ -731,6 +764,10 @@
 
     // 重播按钮 30s 后显示
     btnReplay.classList.toggle("show", t >= T.replayShow);
+
+    // 祝福星海入口与星层：终帧后浮现；重播 seek(0) 时隐藏
+    wishDock.classList.toggle("ready", t >= T.wishShow);
+    wishLayer.classList.toggle("active", reducedMotion || t >= 28.0);
   }
 
   /* ---------------- 调试钩子 ---------------- */
@@ -754,9 +791,326 @@
     state: function () {
       var visible = 0;
       for (var i = 0; i < meteors.length; i++) if (meteorVisible(meteors[i])) visible++;
-      return { t: state.t, playing: state.playing, finished: state.finished, template: state.template, lines: activeLines(), meteors: visible, meteorsTotal: meteors.length };
-    }
+      return {
+        t: state.t,
+        playing: state.playing,
+        finished: state.finished,
+        template: state.template,
+        lines: activeLines(),
+        meteors: visible,
+        meteorsTotal: meteors.length,
+        wishes: { count: wishState.wishes.length, loaded: wishState.loaded, error: wishState.error ? true : false }
+      };
+    },
+    refreshWishes: refreshWishes
   };
+
+  /* ============================================================
+     祝福星海：共享 GET/PUT、表单、持久祝福星与星卡
+     ============================================================ */
+  function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function todayDate() { return new Date().toISOString().slice(0, 10); }
+  function wishHash(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) { h = (h ^ str.charCodeAt(i)) * 16777619; }
+    return h >>> 0;
+  }
+  function makeWishId() {
+    return "w_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+  }
+  function wishByTs(a, b) { return a.ts - b.ts; }
+
+  function normalizeWish(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var name = String(raw.name == null ? "" : raw.name).trim();
+    var message = String(raw.message == null ? "" : raw.message).trim();
+    if (!name || !message) return null;
+    var nameChars = Array.from(name);
+    var msgChars = Array.from(message);
+    if (nameChars.length > NAME_MAX) name = nameChars.slice(0, NAME_MAX).join("");
+    if (msgChars.length > MSG_MAX) message = msgChars.slice(0, MSG_MAX).join("");
+    var id = String(raw.id == null ? "" : raw.id).trim();
+    if (!id) id = makeWishId();
+    var ts = Number(raw.ts);
+    if (!isFinite(ts) || ts <= 0) ts = Date.now();
+    var date = String(raw.date == null ? "" : raw.date).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = todayDate();
+    return { id: id, name: name, message: message, date: date, ts: ts, x: null, y: null };
+  }
+
+  async function readWishList() {
+    var res = await fetch(WISH_API_URL, { cache: "no-store", headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    var obj = await res.json();
+    var arr = obj && obj.data && Array.isArray(obj.data.wishes) ? obj.data.wishes : [];
+    return arr.map(normalizeWish).filter(Boolean).sort(wishByTs).slice(-WISH_MAX);
+  }
+
+  async function putWishList(list) {
+    var body = {
+      name: "meteor-wish-wishes",
+      data: { app: "meteor-wish-wishes-v1", updatedAt: Date.now(), wishes: list }
+    };
+    var res = await fetch(WISH_API_URL, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  }
+
+  async function refreshWishes() {
+    try {
+      wishState.wishes = await readWishList();
+      wishState.loaded = true;
+      wishState.error = null;
+    } catch (err) {
+      wishState.loaded = true;
+      wishState.error = err;
+    }
+    renderWishStars();
+    updateWishDock();
+  }
+
+  async function submitWish(name, message) {
+    if (wishState.submitting) throw new Error("正在提交中，请稍候");
+    var id = makeWishId();
+    var wish = { id: id, name: name, message: message, date: todayDate(), ts: Date.now(), x: null, y: null };
+    wishState.submitting = true;
+    try {
+      var lastErr = null;
+      for (var attempt = 1; attempt <= 5; attempt++) {
+        var current;
+        try { current = await readWishList(); } catch (e) { lastErr = e; await sleep(rand(120, 500)); continue; }
+        if (!current.some(function (w) { return w.id === id; })) current.push(wish);
+        current = current.sort(wishByTs).slice(-WISH_MAX);
+        try { await putWishList(current); } catch (e) { lastErr = e; await sleep(rand(120, 500)); continue; }
+        await sleep(450);
+        var verify = await readWishList();
+        if (verify.some(function (w) { return w.id === id; })) {
+          wishState.wishes = verify;
+          onWishSaved(wish);
+          return wish;
+        }
+        lastErr = new Error("verify-missing");
+        await sleep(rand(120, 500));
+      }
+      throw lastErr || new Error("submit-failed");
+    } finally {
+      wishState.submitting = false;
+    }
+  }
+
+  function duplicateRecent(name, message) {
+    var now = Date.now();
+    wishState.recent = wishState.recent.filter(function (r) { return now - r.ts < 8000; });
+    return wishState.recent.some(function (r) { return r.name === name && r.message === message; });
+  }
+
+  function blockedRects() {
+    var selectors = ["#title", "#lines", "#finale", "#controls", "#wish-dock"];
+    var pad = isPortrait ? 14 : 28;
+    return selectors.map(function (sel) {
+      var el = document.getElementById(sel);
+      if (!el) return null;
+      var r = el.getBoundingClientRect();
+      return { left: r.left - pad, right: r.right + pad, top: r.top - pad, bottom: r.bottom + pad };
+    }).filter(Boolean);
+  }
+
+  function hitsBlock(x, y, rects, half) {
+    return rects.some(function (r) {
+      return x + half >= r.left && x - half <= r.right && y + half >= r.top && y - half <= r.bottom;
+    });
+  }
+
+  function layoutWishStar(wish, index) {
+    var rects = blockedRects();
+    var n = wishState.wishes.length || 1;
+    var gap = n > 80 ? 16 : n > 40 ? 20 : 26;
+    var half = 18;
+    var h = wishHash(wish.id);
+    for (var k = 0; k < 120; k++) {
+      var r1 = ((h >>> (k * 7)) % 10000) / 10000;
+      var r2 = ((h >>> ((k * 13) + 5)) % 10000) / 10000;
+      var x = 24 + r1 * (W - 48);
+      var y = 24 + r2 * (H - 48);
+      if (hitsBlock(x, y, rects, half + gap / 2)) continue;
+      var crowded = wishState.wishes.some(function (o) {
+        return o !== wish && o.x != null && Math.hypot(o.x - x, o.y - y) < gap;
+      });
+      if (crowded) continue;
+      wish.x = x; wish.y = y;
+      return;
+    }
+    var cols = Math.ceil(Math.sqrt(n));
+    var rows = Math.ceil(n / cols);
+    wish.x = 24 + (((index % cols) + 0.5) * (W - 48)) / cols;
+    wish.y = 24 + ((Math.floor(index / cols) + 0.5) * (H - 48)) / rows;
+  }
+
+  function renderWishStars() {
+    wishLayer.innerHTML = "";
+    wishState.wishes.forEach(function (wish, i) {
+      if (wish.x == null) layoutWishStar(wish, i);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "wish-star drift " + (Math.random() < 0.65 ? "warm" : "white");
+      btn.dataset.id = wish.id;
+      btn.style.left = wish.x + "px";
+      btn.style.top = wish.y + "px";
+      btn.style.setProperty("--breath", rand(2.4, 4.8).toFixed(2) + "s");
+      btn.style.setProperty("--drift", rand(8, 14).toFixed(2) + "s");
+      btn.style.setProperty("--dx", rand(-4, 8).toFixed(1) + "px");
+      btn.style.setProperty("--dy", rand(-4, 8).toFixed(1) + "px");
+      btn.style.transitionDelay = Math.min(i * 0.09, 1.2).toFixed(2) + "s";
+      var core = document.createElement("span");
+      core.className = "core";
+      btn.appendChild(core);
+      btn.setAttribute("aria-label", wish.name + "的愿望星");
+      btn.addEventListener("click", function (e) { e.stopPropagation(); openWishCard(wish.id); });
+      wishLayer.appendChild(btn);
+    });
+  }
+
+  function relayoutWishStars() {
+    wishState.wishes.forEach(layoutWishStar);
+    var btns = wishLayer.querySelectorAll(".wish-star");
+    btns.forEach(function (btn) {
+      var w = wishState.wishes.find(function (x) { return x.id === btn.dataset.id; });
+      if (w) { btn.style.left = w.x + "px"; btn.style.top = w.y + "px"; }
+    });
+  }
+
+  function animateRising(id) {
+    var btn = wishLayer.querySelector('[data-id="' + id + '"]');
+    var wish = wishState.wishes.find(function (w) { return w.id === id; });
+    if (!btn || !wish) return;
+    btn.style.left = (W * 0.5) + "px";
+    btn.style.top = (H * 0.88) + "px";
+    btn.style.setProperty("--rise", "2.7s");
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        btn.style.left = wish.x + "px";
+        btn.style.top = wish.y + "px";
+        btn.classList.add("pulse-once");
+      });
+    });
+  }
+
+  function onWishSaved(wish) {
+    renderWishStars();
+    animateRising(wish.id);
+    updateWishDock();
+  }
+
+  function updateWishDock() {
+    if (!wishCount) return;
+    wishCount.textContent = wishState.loaded
+      ? (wishState.error ? "星海暂未连上" : "已有 " + wishState.wishes.length + " 颗愿望星")
+      : "正在数星…";
+  }
+
+  function syncWishCounts() {
+    nameCount.textContent = Array.from(wishName.value).length + "/" + NAME_MAX;
+    msgCount.textContent = Array.from(wishMessage.value).length + "/" + MSG_MAX;
+  }
+
+  function showWishError(message) {
+    wishError.textContent = message;
+    wishError.hidden = false;
+  }
+
+  function resetWishForm() {
+    wishFormView.hidden = false;
+    wishSuccessView.hidden = true;
+    wishError.hidden = true;
+    wishName.value = "";
+    wishMessage.value = "";
+    syncWishCounts();
+    wishSubmit.disabled = false;
+    wishSubmit.textContent = "放一颗愿望星 ✦";
+  }
+
+  function openWishDialog() {
+    wishState.dialogOpen = true;
+    resetWishForm();
+    wishDialog.showModal();
+    wishName.focus();
+  }
+
+  function closeWishDialog() {
+    wishState.dialogOpen = false;
+    if (wishDialog.open) wishDialog.close();
+  }
+
+  function openWishCard(id) {
+    var wish = wishState.wishes.find(function (w) { return w.id === id; });
+    if (!wish) return;
+    wishState.cardOpen = true;
+    wishCard.hidden = false;
+    wishCardName.textContent = wish.name;
+    wishCardMessage.textContent = wish.message;
+    wishCardDate.textContent = wish.date;
+    wishCard.classList.add("open");
+  }
+
+  function closeWishCard() {
+    wishState.cardOpen = false;
+    wishCard.classList.remove("open");
+    wishCard.hidden = true;
+  }
+
+  function initWishUI() {
+    btnWishEntry.addEventListener("click", function (e) { e.stopPropagation(); openWishDialog(); });
+    wishName.addEventListener("input", syncWishCounts);
+    wishMessage.addEventListener("input", syncWishCounts);
+
+    wishCancel.addEventListener("click", function (e) { e.stopPropagation(); closeWishDialog(); });
+    wishClose.addEventListener("click", function (e) { e.stopPropagation(); closeWishDialog(); });
+    wishDialog.addEventListener("click", function (e) { if (e.target === wishDialog) closeWishDialog(); });
+    wishDialog.addEventListener("close", function () { wishState.dialogOpen = false; });
+
+    wishSubmit.addEventListener("click", async function (e) {
+      e.stopPropagation();
+      var name = Array.from(wishName.value.trim()).slice(0, NAME_MAX).join("");
+      var message = Array.from(wishMessage.value.trim()).slice(0, MSG_MAX).join("");
+      if (!name) { showWishError("请先写下你的称呼。"); return; }
+      if (!message) { showWishError("祝福内容不能为空。"); return; }
+      if (duplicateRecent(name, message)) { showWishError("已经提交过啦，稍后再写一条新的吧。"); return; }
+      wishError.hidden = true;
+      wishSubmit.disabled = true;
+      wishSubmit.textContent = "正在升起…";
+      try {
+        var wish = await submitWish(name, message);
+        wishState.recent.push({ name: name, message: message, ts: Date.now() });
+        wishSuccessView.hidden = true;
+        wishFormView.hidden = true;
+        wishSuccessCount.textContent = "你是第 " + wishState.wishes.length + " 颗愿望星";
+        wishSuccessView.hidden = false;
+        animateRising(wish.id);
+      } catch (err) {
+        var offline = err && err.name === "TypeError";
+        showWishError(offline ? "离线预览中，联网后才能把祝福送进共享星海" : "愿望星暂时没能升入星海，请稍后再试");
+        wishSubmit.disabled = false;
+        wishSubmit.textContent = "放一颗愿望星 ✦";
+      }
+    });
+
+    wishAgain.addEventListener("click", function (e) { e.stopPropagation(); resetWishForm(); });
+    wishCloseCard.addEventListener("click", function (e) { e.stopPropagation(); closeWishDialog(); });
+
+    wishCardClose.addEventListener("click", function (e) { e.stopPropagation(); closeWishCard(); });
+    wishCard.addEventListener("click", function (e) { if (e.target === wishCard) closeWishCard(); });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && wishState.cardOpen) closeWishCard();
+    });
+
+    syncWishCounts();
+    refreshWishes();
+  }
 
   /* ============================================================
      交互：重播 / 环境音
@@ -766,6 +1120,7 @@
   // 仅 R 键重播；输入框内或带修饰键时不触发，避免误触
   document.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (wishState.dialogOpen || wishState.cardOpen) return;
     var tgt = e.target;
     if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.isContentEditable)) return;
     if (e.key === "r" || e.key === "R") {
@@ -854,6 +1209,7 @@
     preloadBackground();
     initSprites();
     initTwinkles();
+    initWishUI();
 
     // URL 定帧 ?t=秒（?template 参数已移除，文案固定唯一）
     if (q.has("t")) { seek(parseFloat(q.get("t"))); state.playing = false; }
