@@ -28,17 +28,19 @@
       "path": "assets/bg-desktop.webp",
       "width": 2560,
       "height": 1440,
-      "bytes": 417496,
-      "source": "image_edit 参考 t_6.0.jpg 银河星空，移除流星轨迹/光条/文字/水印；候选 cand1 选用，cand2 淘汰（星云层次偏暗、亮核较弱）",
-      "kind": "generated"
+      "bytes": 510220,
+      "source": "bg-v3 新版银河背景：星云亮部更明显、层次清楚；2560×1440 cover",
+      "kind": "generated",
+      "sha1": "14f7fbf5755520d1"
     },
     {
       "path": "assets/bg-mobile.webp",
       "width": 1080,
       "height": 1920,
-      "bytes": 219652,
-      "source": "image_edit 沿用桌面图同一银河风格生成 9:16 竖版，星云主体居中偏上，上下由深蓝夜色与星点填满",
-      "kind": "generated"
+      "bytes": 342610,
+      "source": "bg-v3 竖版银河背景，与桌面同风格；1080×1920 cover",
+      "kind": "generated",
+      "sha1": "b012582faa600215"
     },
     {
       "path": "assets/og.jpg",
@@ -74,20 +76,18 @@
     },
     {
       "path": "assets/font-brush.woff2",
-      "bytes": 81120,
-      "glyphs": 275,
+      "bytes": 78848,
+      "glyphs": 268,
       "note": "离线子集：固定文案逐字 + 界面用字 + 数字 0-9 + 常用中英文标点",
       "source": "Ma Shan Zheng OFL, pyftsubset woff2",
-      "subset_required_coverage": "275/281",
+      "subset_required_coverage": "268/272",
       "subset_required_missing": [
         "·"
       ],
       "subset_symbol_fallback": [
         "→",
         "↻",
-        "⇄",
-        "♪",
-        "✎"
+        "♪"
       ]
     },
     {

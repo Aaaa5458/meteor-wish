@@ -7,8 +7,9 @@ ROOT = pathlib.Path("/home/user/Doubao/chats/38456418886368002/meteor-wish")
 SHOTS = ROOT / "artifacts" / "screenshots"
 SHOTS.mkdir(parents=True, exist_ok=True)
 
-DESKTOP_T = [0, 4.6, 8.5, 13.5, 18.5, 29.5]
-MOBILE_T = [0, 4.6, 13.5, 29.5]
+T_PORTAL_END = 5.3
+DESKTOP_T = [0, 3.0, 4.3, 5.2, 6.0, 8.5, 13.5, 18.5, 25.8, 26.0, 29.5]
+MOBILE_T = [0, 3.0, 4.3, 6.0, 13.5, 18.5, 29.5]
 
 errors = []
 failed_urls = []
@@ -25,19 +26,19 @@ with sync_playwright() as p:
     attach(dp)
     for t in DESKTOP_T:
         dp.goto(f"http://127.0.0.1:8123/index.html?t={t}")
-        dp.wait_for_timeout(600)
+        if t > T_PORTAL_END:
+            dp.evaluate("window.__meteor.play()")
+        dp.wait_for_timeout(500)
         dp.screenshot(path=str(SHOTS / f"desktop_t_{t}.png"))
-    # 长笺版终帧（视频原版五句）
-    dp.goto("http://127.0.0.1:8123/index.html?t=29.5&template=long")
-    dp.wait_for_timeout(600)
-    dp.screenshot(path=str(SHOTS / "desktop_long_t_29.5.png"))
     dp.close()
 
     mp = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     attach(mp)
     for t in MOBILE_T:
         mp.goto(f"http://127.0.0.1:8123/index.html?t={t}")
-        mp.wait_for_timeout(600)
+        if t > T_PORTAL_END:
+            mp.evaluate("window.__meteor.play()")
+        mp.wait_for_timeout(500)
         mp.screenshot(path=str(SHOTS / f"mobile_t_{t}.png"))
     mp.close()
 
@@ -51,6 +52,7 @@ with sync_playwright() as p:
             route.continue_()
     off.route("**/*", block)
     off.goto((ROOT / "dist" / "index.html").as_uri() + "?t=29.5")
+    off.evaluate("window.__meteor.play()")
     off.wait_for_timeout(800)
     off.screenshot(path=str(SHOTS / "desktop_offline_t_29.5.png"))
     off.close()

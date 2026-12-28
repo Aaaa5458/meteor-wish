@@ -5,36 +5,19 @@
 (function () {
   "use strict";
 
-  /* ---------------- 固定文案（逐字，不得改动） ---------------- */
+  /* ---------------- 固定文案（参考视频唯一一套，逐字，不得改动） ---------------- */
   var TITLE_TEXT = "我向流星许愿，";
   var FINALE_TEXT = "元旦快乐！";
-  var STORE_KEY = "meteor-wish-lines-v1";
-  var TPL_KEY = "meteor-wish-template-v1";
 
-  // 长笺版（视频原版，五句 + 原时间表）
-  var LONG_LINES = [
-    "愿你眼里常有星河，心中亦有热爱；",
+  var FIXED_LINES = [
+    "愿你眼里常有星河，心中永有热爱，",
     "愿所有奔赴都有回响，",
     "所有等待都不被辜负。",
     "愿前路璀璨，万事顺意，",
     "岁岁皆有星光相伴。"
   ];
-
-  // 两套内置模板：短笺（默认，三句）/ 长笺（视频原版，五句）
-  var TEMPLATES = {
-    short: {
-      label: "短笺",
-      lines: ["愿新岁有光，", "岁岁安然，", "万事如愿，"],
-      lineStart: [10.6, 13.4, 16.2],
-      lineEnd:   [13.4, 16.2, 18.5]
-    },
-    long: {
-      label: "长笺",
-      lines: LONG_LINES,
-      lineStart: [10.6, 13.8, 16.6, 19.4, 22.2],
-      lineEnd:   [13.8, 16.6, 19.4, 22.2, 24.8]
-    }
-  };
+  var LINE_START = [10.6, 13.8, 16.6, 19.4, 22.2];
+  var LINE_END   = [13.8, 16.6, 19.4, 22.2, 24.8];
 
   /* ---------------- 时间轴节点（秒） ---------------- */
   var T = {
@@ -63,27 +46,21 @@
   var linesEl = document.getElementById("lines");
   var finaleEl = document.getElementById("finale");
   var controls = document.getElementById("controls");
-  var btnWish = document.getElementById("btn-wish");
   var btnAudio = document.getElementById("btn-audio");
-  var btnTemplate = document.getElementById("btn-template");
   var btnReplay = document.getElementById("btn-replay");
-  var dialog = document.getElementById("wish-dialog");
-  var wishForm = document.getElementById("wish-form");
-  var wishRows = document.getElementById("wish-rows");
 
   var ringCtx = ringCanvas.getContext("2d");
   var ctx = stage.getContext("2d");
 
   /* ---------------- 状态 ---------------- */
   var W = 0, H = 0, DPR = 1, u = 1, isPortrait = false;
-  var state = { t: 0, playing: true, finished: false, template: "short" };
+  var state = { t: 0, playing: true, finished: false, template: "video" };
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var rafId = 0;
   var lastTs = 0;
-  var wishLines = loadWish(); // 自定义心愿；空数组表示使用当前内置模板
 
   function activeLines() {
-    return wishLines.length ? wishLines : TEMPLATES[state.template].lines;
+    return FIXED_LINES;
   }
 
   /* ---------------- 工具 ---------------- */
@@ -96,33 +73,6 @@
   function easeOutCubic(x) { x = clamp01(x); return 1 - Math.pow(1 - x, 3); }
   function rand(a, b) { return a + Math.random() * (b - a); }
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-
-  function loadWish() {
-    try {
-      var raw = localStorage.getItem(STORE_KEY);
-      if (raw) {
-        var arr = JSON.parse(raw);
-        if (Array.isArray(arr) && arr.length) return arr.slice(0, 5);
-      }
-    } catch (e) { /* 隐私模式等场景下静默兜底 */ }
-    return [];
-  }
-  function saveWish(arr) {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(arr)); } catch (e) {}
-  }
-  function loadTemplate() {
-    try {
-      var raw = localStorage.getItem(TPL_KEY);
-      if (raw) {
-        var v = JSON.parse(raw);
-        if (TEMPLATES[v]) return v;
-      }
-    } catch (e) {}
-    return "short";
-  }
-  function saveTemplate(name) {
-    try { localStorage.setItem(TPL_KEY, JSON.stringify(name)); } catch (e) {}
-  }
 
   /* ---------------- 布局 / 缩放 ---------------- */
   function resize() {
@@ -190,88 +140,177 @@
   }
 
   /* ============================================================
-     流星雨
+     流星雨（远 / 中 / 近三层深度；尾迹与辉光用预渲染 sprite，
+     避免每帧为上百颗流星创建 Linear/RadialGradient）
      ============================================================ */
+  var METEOR_ANGLE = 22 * Math.PI / 180; // 统一左上 → 右下斜向（单颗 ±3° 抖动）
+
+  var PALETTE = {
+    cool:   { tail: "196,220,255", head: "#ffffff", glow: "#cfe2ff" },
+    warm:   { tail: "255,214,158", head: "#fff4e0", glow: "#ffd9a0" },
+    violet: { tail: "214,196,255", head: "#f1eaff", glow: "#d6c8ff" }
+  };
+  var tailSprites = {}, headSprites = {};
+
+  // 尾迹柔光层：左=尾端透明，右=头端最亮；垂直方向中间亮、上下渐隐
+  function makeTailGlow(rgb) {
+    var c = document.createElement("canvas");
+    c.width = 256; c.height = 32;
+    var g = c.getContext("2d");
+    var hg = g.createLinearGradient(0, 0, 256, 0);
+    hg.addColorStop(0, "rgba(" + rgb + ",0)");
+    hg.addColorStop(0.7, "rgba(" + rgb + ",0.26)");
+    hg.addColorStop(1, "rgba(" + rgb + ",0.5)");
+    g.fillStyle = hg;
+    g.fillRect(0, 0, 256, 32);
+    var vg = g.createLinearGradient(0, 0, 0, 32);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(0.5, "rgba(0,0,0,1)");
+    vg.addColorStop(1, "rgba(0,0,0,0)");
+    g.globalCompositeOperation = "destination-in";
+    g.fillStyle = vg;
+    g.fillRect(0, 0, 256, 32);
+    g.globalCompositeOperation = "source-over";
+    return c;
+  }
+  // 尾迹细亮芯：窄幅、头端近白
+  function makeTailCore(rgb) {
+    var c = document.createElement("canvas");
+    c.width = 256; c.height = 8;
+    var g = c.getContext("2d");
+    var hg = g.createLinearGradient(0, 0, 256, 0);
+    hg.addColorStop(0, "rgba(" + rgb + ",0)");
+    hg.addColorStop(0.75, "rgba(" + rgb + ",0.7)");
+    hg.addColorStop(1, "rgba(255,255,255,0.95)");
+    g.fillStyle = hg;
+    g.fillRect(0, 2, 256, 4);
+    return c;
+  }
+  function makeHeadSprite(glow) {
+    var c = document.createElement("canvas");
+    c.width = 64; c.height = 64;
+    var g = c.getContext("2d");
+    var rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, "rgba(255,255,255,1)");
+    rg.addColorStop(0.12, "rgba(255,255,255,0.7)");
+    rg.addColorStop(0.45, glow);
+    rg.addColorStop(1, "rgba(180,210,255,0)");
+    g.fillStyle = rg;
+    g.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  function initSprites() {
+    Object.keys(PALETTE).forEach(function (k) {
+      tailSprites[k] = { glow: makeTailGlow(PALETTE[k].tail), core: makeTailCore(PALETTE[k].tail) };
+      headSprites[k] = makeHeadSprite(PALETTE[k].glow);
+    });
+  }
+
   var meteors = [];
   var spawnAcc = 0;
-  var brightSchedule = [4.0, 7.0]; // 时间轴上强制的亮流星
+  var brightSchedule = [4.0, 7.0, 10.4, 13.4, 16.2, 18.5];
   var brightFired = {};
 
-  var COOL = ["#eef4ff", "#d8e6ff", "#cfe0ff", "#ffffff", "#bcd4ff"];
-  var WARM = ["#ffd9a8", "#ffc98a", "#ffe3c2"];
+  function paletteKey() {
+    var r = Math.random();
+    if (r < 0.12) return "warm";
+    if (r < 0.18) return "violet";
+    return "cool";
+  }
 
-  function spawnMeteor(bright) {
-    var warm = Math.random() < 0.15;
-    var speed = bright ? rand(1500, 2200) : rand(900, 2400);
-    var dirX = 2.1, dirY = 1;
-    var len = Math.hypot(dirX, dirY);
-    dirX /= len; dirY /= len;
-    // 从左上/上方边界生成，保证轨迹落向右下
-    var startTop = Math.random() < 0.6;
+  function spawnMeteor(bright, layer) {
+    if (layer == null) {
+      var r0 = Math.random();
+      layer = r0 < 0.55 ? 0 : r0 < 0.85 ? 1 : 2;
+    }
+    var key = bright ? "cool" : paletteKey();
+    var speed, tail, width, alpha;
+    if (layer === 0) { // 远层：多、细、长尾、较快、暗
+      speed = rand(390, 540); tail = rand(100, 260); width = rand(0.6, 1.0); alpha = rand(0.32, 0.5);
+    } else if (layer === 1) { // 中层
+      speed = rand(450, 640); tail = rand(130, 280); width = rand(1.0, 1.6); alpha = rand(0.5, 0.78);
+    } else { // 近层：少、细锐、长尾、亮
+      speed = rand(500, 780); tail = rand(180, 420); width = rand(1.8, 2.8); alpha = rand(0.85, 1);
+    }
+    if (bright) {
+      layer = 2; speed = rand(700, 1000); tail = rand(280, 460); width = rand(2.0, 2.8); alpha = 1;
+    }
+    var ang = METEOR_ANGLE + rand(-3, 3) * Math.PI / 180;
+    // 72% 从顶边入屏，其余从左边入屏；出生即在屏内或 0.1s 内入屏，避免屏外堆积
     var x, y;
-    if (startTop) { x = rand(-W * 0.1, W * 0.9); y = rand(-H * 0.25, -H * 0.05); }
-    else { x = rand(-W * 0.25, -W * 0.05); y = rand(-H * 0.1, H * 0.6); }
-    var tail = bright ? rand(260, 420) : rand(80, 220);
+    if (Math.random() < 0.72) { x = rand(-W * 0.05, W * 0.98); y = rand(-40, H * 0.06); }
+    else { x = rand(-40, W * 0.05); y = rand(0, H * 0.7); }
     meteors.push({
-      x: x, y: y, vx: dirX * speed, vy: dirY * speed,
-      tail: tail, bright: !!bright,
-      color: warm ? pick(WARM) : pick(COOL),
-      life: 1, decay: rand(0.25, 0.5)
+      x: x, y: y, ang: ang, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+      layer: layer, tail: tail, width: width, alpha: alpha, key: key,
+      age: 0, bright: !!bright
     });
+  }
+
+  function meteorVisible(m) {
+    var dx = Math.cos(m.ang), dy = Math.sin(m.ang);
+    var tx = m.x - dx * m.tail, ty = m.y - dy * m.tail;
+    var pad = m.width + 2;
+    var minX = Math.min(m.x, tx) - pad, maxX = Math.max(m.x, tx) + pad;
+    var minY = Math.min(m.y, ty) - pad, maxY = Math.max(m.y, ty) + pad;
+    return maxX >= 0 && minX <= W && maxY >= 0 && minY <= H;
   }
 
   function updateMeteors(dt) {
     var t = state.t;
-    // 生成速率 8–12 / s；开场光窗阶段少量
-    var rate = t < T.portalExpandEnd ? 5 : rand(8, 12);
+    var portalPhase = t < T.portalExpandEnd;
+    // 桌面 45–80/s；手机以可见同屏 ≥80 优先，速率按窄屏在屏寿命放宽；光窗阶段减半
+    var rate = isPortrait ? (portalPhase ? 26 : 100) : (portalPhase ? 26 : 78);
     spawnAcc += dt * rate;
     while (spawnAcc >= 1) { spawnAcc -= 1; spawnMeteor(false); }
 
     brightSchedule.forEach(function (bt) {
       if (!brightFired[bt] && t >= bt) { brightFired[bt] = true; spawnMeteor(true); }
     });
-    // 每 3–4s 一颗常规亮流星（光窗扩张完成后再出现）
     if (!state.finished && t > T.portalExpandEnd &&
         Math.floor(t / 3.5) !== Math.floor((t - dt) / 3.5)) spawnMeteor(true);
 
+    var cap = isPortrait ? 140 : 240;
     for (var i = meteors.length - 1; i >= 0; i--) {
       var m = meteors[i];
-      m.x += m.vx * dt; m.y += m.vy * dt;
-      m.life -= m.decay * dt * 0.25;
-      if (m.life <= 0 || m.x > W + m.tail || m.y > H + m.tail) meteors.splice(i, 1);
+      m.x += m.vx * dt; m.y += m.vy * dt; m.age += dt;
+      if (m.x > W + m.tail || m.y > H + m.tail || m.x < -m.tail * 2 || m.y < -m.tail * 2) {
+        meteors[i] = meteors[meteors.length - 1]; // swap-pop，O(1) 删除
+        meteors.pop();
+      }
     }
-    // 同屏上限 28
-    if (meteors.length > 28) meteors.splice(0, meteors.length - 28);
+    if (meteors.length > cap) meteors.splice(0, meteors.length - cap);
   }
 
   function drawMeteors() {
     ctx.globalCompositeOperation = "lighter";
-    meteors.forEach(function (m) {
-      var tailX = -m.vx / Math.hypot(m.vx, m.vy) * m.tail;
-      var tailY = -m.vy / Math.hypot(m.vx, m.vy) * m.tail;
-      var grad = ctx.createLinearGradient(m.x, m.y, m.x + tailX, m.y + tailY);
-      grad.addColorStop(0, m.color);
-      grad.addColorStop(0.25, m.color + "cc");
-      grad.addColorStop(1, "rgba(180,210,255,0)");
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = m.bright ? 2.4 : rand(1, 1.6);
-      ctx.lineCap = "round";
+    for (var i = 0; i < meteors.length; i++) {
+      var m = meteors[i];
+      var fadeIn = clamp01(m.age / 0.15);
+      var a = m.alpha * fadeIn;
+      if (a <= 0.02) continue;
+      var img = tailSprites[m.key];
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(m.ang);
+      ctx.globalAlpha = a;
+      var th = m.width * 1.7;
+      ctx.drawImage(img.glow, -m.tail, -th / 2, m.tail, th);
+      var cw = Math.max(1, m.width * 0.9);
+      ctx.drawImage(img.core, -m.tail, -cw / 2, m.tail, cw);
+      ctx.restore();
+      // 头部：小半径柔光晕 + 锐利亮核（不是散焦圆球）
+      var glow = headSprites[m.key];
+      var gr = m.width * (m.layer === 2 ? 2.2 : 1.8);
+      ctx.globalAlpha = a * 0.7;
+      ctx.drawImage(glow, m.x - gr, m.y - gr, gr * 2, gr * 2);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.moveTo(m.x, m.y);
-      ctx.lineTo(m.x + tailX, m.y + tailY);
-      ctx.globalAlpha = Math.max(0, m.life);
-      ctx.stroke();
-      // 头部亮核 + 柔光晕
-      ctx.globalAlpha = Math.max(0, m.life);
-      var r = m.bright ? 5 : 3;
-      var g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, r * 3);
-      g.addColorStop(0, "#ffffff");
-      g.addColorStop(0.4, m.color);
-      g.addColorStop(1, "rgba(180,210,255,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(m.x, m.y, r * 3, 0, Math.PI * 2); ctx.fill();
-      if (m.bright) drawStarCross(m.x, m.y, r * 4, m.color);
-    });
+      ctx.arc(m.x, m.y, Math.max(0.7, m.width * 0.42), 0, Math.PI * 2);
+      ctx.fill();
+      if (m.bright) drawStarCross(m.x, m.y, gr * 1.4, PALETTE[m.key].head);
+    }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   }
@@ -288,24 +327,33 @@
     ctx.restore();
   }
 
-  /* ---------------- 轻微闪烁背景亮星 ---------------- */
+  /* ---------------- 背景闪烁星点（分层大小 / 相位 / 频率 + 缓慢视差漂移） ---------------- */
   var twinkles = [];
   function initTwinkles() {
     twinkles = [];
-    var n = 16;
+    var n = isPortrait ? 90 : 130;
     for (var i = 0; i < n; i++) {
-      twinkles.push({ x: rand(0, W), y: rand(0, H), r: rand(0.8, 1.8), ph: rand(0, Math.PI * 2), sp: rand(0.8, 1.8) });
+      twinkles.push({
+        x: rand(0, W), y: rand(0, H), r: rand(0.6, 1.8),
+        ph: rand(0, Math.PI * 2), sp: rand(0.6, 1.8),
+        vx: rand(-3, 3), vy: rand(-2, 2), warm: Math.random() < 0.12
+      });
     }
   }
   function drawTwinkles(dt) {
     ctx.globalCompositeOperation = "lighter";
-    twinkles.forEach(function (s) {
+    for (var i = 0; i < twinkles.length; i++) {
+      var s = twinkles[i];
       s.ph += s.sp * dt;
-      var a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.ph));
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      if (s.x < 0) s.x += W; else if (s.x > W) s.x -= W;
+      if (s.y < 0) s.y += H; else if (s.y > H) s.y -= H;
+      var a = 0.2 + 0.5 * (0.5 + 0.5 * Math.sin(s.ph));
+      var spr = s.warm ? headSprites.warm : headSprites.cool;
+      var gr = s.r * 3;
       ctx.globalAlpha = a;
-      ctx.fillStyle = "#dfeaff";
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-    });
+      ctx.drawImage(spr, s.x - gr, s.y - gr, gr * 2, gr * 2);
+    }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   }
@@ -320,8 +368,8 @@
     var r;
     if (t <= T.portalDriftEnd) {
       r = baseR;
-      var period = 4.4;
-      cx += 0.18 * W * Math.sin((2 * Math.PI * t) / period);
+      // 参考：0s 居中，3s 略偏右再回中扩张
+      cx += 0.05 * W * Math.sin((2 * Math.PI * t) / 3.3);
     } else {
       var p = easeInOutCubic((t - T.portalDriftEnd) / (T.portalExpandEnd - T.portalDriftEnd));
       var maxR = Math.hypot(W, H) / 2;
@@ -331,12 +379,13 @@
   }
 
   function drawPortal(t) {
-    if (t > T.portalExpandEnd) {
+    if (t > T.portalExpandEnd + 0.2) {
       portal.style.opacity = 0;
       ringCtx.clearRect(0, 0, W, H);
       return;
     }
-    portal.style.opacity = 1;
+    var portalFade = t > T.portalExpandEnd ? clamp01(1 - (t - T.portalExpandEnd) / 0.2) : 1;
+    portal.style.opacity = portalFade.toFixed(3);
     var g = portalGeometry(t);
     var expandP = t <= T.portalDriftEnd ? 0 : easeInOutCubic((t - T.portalDriftEnd) / 2.0);
     var innerScale = lerp(2.2, 1.0, expandP);
@@ -359,7 +408,7 @@
 
     // 环与刻度
     ringCtx.clearRect(0, 0, W, H);
-    var ringAlpha = t <= T.portalDriftEnd ? 1 : Math.max(0, 1 - expandP);
+    var ringAlpha = (t <= T.portalDriftEnd ? 1 : Math.max(0, 1 - expandP)) * portalFade;
 
     ringCtx.save();
     ringCtx.globalAlpha = ringAlpha;
@@ -387,6 +436,14 @@
       ringCtx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
       ringCtx.stroke();
     }
+    // 向外扩散的柔和蓝色光晕环（圆形，无方形硬边）
+    var haloR = g.r * (1.18 + 0.12 * expandP);
+    var halo = ringCtx.createRadialGradient(0, 0, g.r * 0.95, 0, 0, haloR);
+    halo.addColorStop(0, "rgba(120,170,255,0)");
+    halo.addColorStop(0.7, "rgba(120,170,255," + (0.10 + 0.12 * expandP).toFixed(3) + ")");
+    halo.addColorStop(1, "rgba(120,170,255,0)");
+    ringCtx.fillStyle = halo;
+    ringCtx.beginPath(); ringCtx.arc(0, 0, haloR, 0, Math.PI * 2); ringCtx.fill();
     // 外圈柔和暗影
     var shadow = ringCtx.createRadialGradient(0, 0, g.r * 0.9, 0, 0, g.r * 1.12);
     shadow.addColorStop(0, "rgba(0,0,0,0)");
@@ -394,21 +451,19 @@
     ringCtx.fillStyle = shadow;
     ringCtx.beginPath(); ringCtx.arc(0, 0, g.r * 1.12, 0, Math.PI * 2); ringCtx.fill();
     ringCtx.restore();
-
-    if (t > T.portalExpandEnd) portal.style.opacity = 0;
-    else portal.style.opacity = 1;
   }
 
   /* ============================================================
      笔尖星屑粒子
      ============================================================ */
   var dust = [];
-  function spawnDust(x, y) {
+  function spawnDust(x, y, warm) {
     for (var i = 0; i < 3; i++) {
       dust.push({
         x: x + rand(-3, 3), y: y + rand(-3, 3),
         vx: rand(-14, 14), vy: rand(-22, -4),
-        life: rand(0.5, 0.9), max: 1, r: rand(0.8, 1.8)
+        life: rand(0.5, 0.9), max: 1, r: rand(0.8, 1.8),
+        color: warm ? "#ffd9a8" : "#eaf2ff"
       });
     }
   }
@@ -424,7 +479,7 @@
     ctx.globalCompositeOperation = "lighter";
     dust.forEach(function (d) {
       ctx.globalAlpha = Math.max(0, d.life);
-      ctx.fillStyle = "#eaf2ff";
+      ctx.fillStyle = d.color;
       ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
     });
     ctx.globalAlpha = 1;
@@ -495,6 +550,14 @@
   }
 
   function updateFinale(dt, t) {
+    if (t < T.finaleStart) {
+      // 结尾时间窗之前：粒子停在爆点原点，DOM 结尾文字保持隐藏
+      finaleParticles.forEach(function (pt) {
+        pt.x = 0.62 * W; pt.y = 0.55 * H; pt.vx = 0; pt.vy = 0; pt.settled = false;
+      });
+      finaleEl.style.opacity = "0";
+      return;
+    }
     var p = clamp01((t - T.finaleStart) / (T.finaleEnd - T.finaleStart));
     var ease = easeOutCubic(p);
     if (state.playing) {
@@ -519,8 +582,9 @@
   }
 
   function drawFinale() {
-    ctx.globalCompositeOperation = "lighter";
     var t = state.t;
+    if (t < T.finaleStart) return;
+    ctx.globalCompositeOperation = "lighter";
     var settleFade = t > T.finaleEnd ? Math.max(0, 1 - (t - T.finaleEnd) * 0.7) : 1;
     finaleParticles.forEach(function (pt) {
       var tw = pt.settled ? 0.7 + 0.3 * Math.sin(pt.ph) : 1;
@@ -575,7 +639,8 @@
       titleEl.style.clipPath = "inset(0 " + ((1 - tp) * 100).toFixed(2) + "% 0 0)";
       titleEl.style.left = "50%";
       titleEl.style.top = "50%";
-      titleEl.style.transform = "translate(-50%,-50%)";
+      titleEl.style.filter = tp < 1 ? "blur(" + ((1 - tp) * 1.4).toFixed(2) + "px)" : "none";
+      titleEl.style.transform = "translate(-50%, calc(-50% + " + ((1 - tp) * 4).toFixed(1) + "px))";
       titleEl.style.fontSize = fs0 + "px";
       penDustOnElement(titleEl, tp);
     } else {
@@ -586,19 +651,21 @@
       titleEl.style.left = lerp(W / 2, isPortrait ? 24 : 48 * u, mp) + "px";
       titleEl.style.top = lerp(H / 2, 40 * u, mp) + "px";
       titleEl.style.transform = "translate(0,0)";
+      titleEl.style.filter = "none";
       titleEl.style.fontSize = lerp(fs0, fs1, mp) + "px";
     }
 
-    // 小字（时间表随当前模板；自定义心愿沿用模板时间表按行索引分配）
-    var tpl = TEMPLATES[state.template];
+    // 小字（固定五句，沿用参考视频长文案时间表，按行索引分配）
     var lis = linesEl.querySelectorAll("li");
     lis.forEach(function (li, i) {
-      var st = tpl.lineStart[i] != null ? tpl.lineStart[i] : tpl.lineStart[0];
-      var en = tpl.lineEnd[i] != null ? tpl.lineEnd[i] : st + 2.8;
+      var st = LINE_START[i] != null ? LINE_START[i] : LINE_START[0];
+      var en = LINE_END[i] != null ? LINE_END[i] : st + 2.8;
       var p = clamp01((t - st) / (en - st));
-      if (t < st) { li.style.opacity = 0; return; }
+      if (t < st) { li.style.opacity = 0; li.style.filter = "none"; return; }
       li.style.opacity = clamp01(p * 2.5).toFixed(3);
       li.style.clipPath = "inset(0 " + ((1 - p) * 100).toFixed(2) + "% 0 0)";
+      li.style.filter = p < 1 ? "blur(" + ((1 - p) * 1.2).toFixed(2) + "px)" : "none";
+      li.style.transform = "translateY(" + ((1 - p) * 4).toFixed(1) + "px)";
       if (p > 0 && p < 1) penDustOnElement(li, p);
     });
   }
@@ -607,7 +674,7 @@
     var rect = el.getBoundingClientRect();
     var x = rect.left + rect.width * p;
     var y = rect.top + rect.height / 2;
-    spawnDust(x, y);
+    spawnDust(x, y, true);
   }
 
   /* ============================================================
@@ -629,9 +696,9 @@
     var t = state.t;
     ctx.clearRect(0, 0, W, H);
 
-    // 背景图仅在圆形已覆盖到四角（扩张收尾 0.12s）才迅速显现；扩张期间窗外保持纯黑
-    var bgStart = T.portalExpandEnd - 0.12;
-    var bgP = t <= bgStart ? 0 : clamp01((t - bgStart) / 0.12);
+    // 扩张结束瞬间 portal-inner（scale=1，与 #bg 同一张 cover 图）与全屏背景交叉淡化衔接；
+    // 5.3s 之前 #bg 保持透明，圆形之外始终纯黑。
+    var bgP = t <= T.portalExpandEnd ? 0 : easeInOutCubic((t - T.portalExpandEnd) / 0.2);
     bg.style.opacity = bgP.toFixed(3);
 
     drawPortal(t);
@@ -660,9 +727,7 @@
     // 控件在终画面稳定后（27.4s）才淡入；重播时随 seek(0) 立即隐藏
     var controlsReady = t >= T.controlsShow;
     controls.classList.toggle("ready", controlsReady);
-    btnWish.disabled = !controlsReady;
     btnAudio.disabled = !controlsReady;
-    btnTemplate.disabled = !controlsReady;
 
     // 重播按钮 30s 后显示
     btnReplay.classList.toggle("show", t >= T.replayShow);
@@ -686,36 +751,21 @@
     pause: function () { state.playing = false; },
     play: function () { state.playing = true; },
     restart: function () { seek(0); state.playing = true; },
-    setTemplate: switchTemplate,
     state: function () {
-      return { t: state.t, playing: state.playing, finished: state.finished, template: state.template, lines: activeLines() };
+      var visible = 0;
+      for (var i = 0; i < meteors.length; i++) if (meteorVisible(meteors[i])) visible++;
+      return { t: state.t, playing: state.playing, finished: state.finished, template: state.template, lines: activeLines(), meteors: visible, meteorsTotal: meteors.length };
     }
   };
 
   /* ============================================================
-     交互：重播 / 心愿编辑 / 环境音
+     交互：重播 / 环境音
      ============================================================ */
   function restart() { seek(0); state.playing = true; }
 
-  function updateTemplateLabel() {
-    var lbl = btnTemplate.querySelector(".ctl-label");
-    if (lbl) lbl.textContent = TEMPLATES[state.template].label;
-  }
-  // 切换内置模板：放弃自定义心愿，回到所选模板并从头重播
-  function switchTemplate(name) {
-    if (!TEMPLATES[name]) name = "short";
-    state.template = name;
-    wishLines = [];
-    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
-    saveTemplate(name);
-    renderLines();
-    updateTemplateLabel();
-    restart();
-  }
-
-  // 仅 R 键重播；弹窗打开、输入框内或带修饰键时不触发，避免误触
+  // 仅 R 键重播；输入框内或带修饰键时不触发，避免误触
   document.addEventListener("keydown", function (e) {
-    if (dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     var tgt = e.target;
     if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.isContentEditable)) return;
     if (e.key === "r" || e.key === "R") {
@@ -724,43 +774,9 @@
     }
   });
 
-  // 注意：页面不再监听全局 click 重播。画面空白、文字、控件容器与弹窗的点击都不会重启，
+  // 注意：页面不再监听全局 click 重播。画面空白、文字、控件容器的点击都不会重启，
   // 只有明确的「重播」按钮（#btn-replay）与 R 键会从头播放。
   btnReplay.addEventListener("click", function (e) { e.stopPropagation(); restart(); });
-
-  /* ---- 心愿编辑 ---- */
-  function openWish() {
-    wishRows.innerHTML = "";
-    activeLines().forEach(function (text, i) {
-      var inp = document.createElement("input");
-      inp.type = "text";
-      inp.maxLength = 18;
-      inp.value = text;
-      inp.dataset.index = i;
-      wishRows.appendChild(inp);
-    });
-    dialog.showModal();
-  }
-  btnWish.addEventListener("click", function (e) { e.stopPropagation(); openWish(); });
-  btnTemplate.addEventListener("click", function (e) {
-    e.stopPropagation();
-    switchTemplate(state.template === "short" ? "long" : "short");
-  });
-
-  wishForm.addEventListener("submit", function (e) {
-    e.preventDefault();
-    var arr = [];
-    wishRows.querySelectorAll("input").forEach(function (inp) {
-      var v = inp.value.trim().slice(0, 18);
-      if (v) arr.push(v);
-    });
-    wishLines = arr.slice(0, 5);
-    saveWish(wishLines);
-    renderLines();
-    dialog.close();
-    restart();
-  });
-  document.getElementById("wish-cancel").addEventListener("click", function () { dialog.close(); });
 
   /* ---- 环境音（WebAudio 合成，无外部音频） ---- */
   var audio = { ctx: null, on: false, nodes: [], chimeTimer: null };
@@ -832,16 +848,14 @@
 
   /* ---------------- 启动 ---------------- */
   function init() {
-    state.template = loadTemplate();
     var q = new URLSearchParams(location.search);
-    if (q.has("template") && TEMPLATES[q.get("template")]) state.template = q.get("template");
-    updateTemplateLabel();
     renderLines();
     resize();
     preloadBackground();
+    initSprites();
     initTwinkles();
 
-    // URL 定帧 ?t=秒
+    // URL 定帧 ?t=秒（?template 参数已移除，文案固定唯一）
     if (q.has("t")) { seek(parseFloat(q.get("t"))); state.playing = false; }
 
     if (reducedMotion) {

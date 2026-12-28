@@ -3,14 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
-  <title>我向流星许愿，愿新岁有光，岁岁安然，万事如愿，元旦快乐。</title>
-  <meta name="description" content="我向流星许愿，愿新岁有光，岁岁安然，万事如愿，元旦快乐。">
+  <title>我向流星许愿，愿你眼里常有星河，心中永有热爱，元旦快乐。</title>
+  <meta name="description" content="我向流星许愿，愿你眼里常有星河，心中永有热爱；愿所有奔赴都有回响，所有等待都不被辜负。愿前路璀璨，万事顺意，岁岁皆有星光相伴。元旦快乐！">
   <meta name="theme-color" content="#060a20">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
 
   <!-- Open Graph -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="流星寄语 · 元旦快乐">
-  <meta property="og:description" content="我向流星许愿，愿新岁有光，岁岁安然，万事如愿，元旦快乐。">
+  <meta property="og:description" content="我向流星许愿，愿你眼里常有星河，心中永有热爱；愿所有奔赴都有回响，所有等待都不被辜负。愿前路璀璨，万事顺意，岁岁皆有星光相伴。元旦快乐！">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:image" content="assets/og.jpg">
 
@@ -37,7 +39,7 @@
   <!-- 文字层 -->
   <main id="copy">
     <h1 id="title">我向流星许愿，</h1>
-    <ul id="lines" aria-label="心愿寄语"></ul>
+    <ul id="lines" aria-label="流星寄语"></ul>
     <div id="finale" aria-hidden="true">元旦快乐！
       <svg id="sparkles" viewBox="0 0 120 120" aria-hidden="true">
         <path class="spark spark-1" d="M60 4 L67 53 L116 60 L67 67 L60 116 L53 67 L4 60 L53 53 Z"/>
@@ -47,26 +49,11 @@
     </div>
   </main>
 
-  <!-- 低调控件 -->
+  <!-- 低调控件：仅环境音与重播 -->
   <div id="controls">
-    <button id="btn-wish" class="ctl" type="button" title="写下我的心愿">✎ <span class="ctl-label">写下我的心愿</span></button>
-    <button id="btn-template" class="ctl" type="button" title="切换短笺 / 长笺">⇄ <span class="ctl-label">短笺</span></button>
     <button id="btn-audio" class="ctl" type="button" title="环境音">♪ <span class="ctl-label">环境音</span></button>
     <button id="btn-replay" class="ctl" type="button" title="重播">↻ <span class="ctl-label">重播</span></button>
   </div>
-
-  <!-- 心愿编辑弹窗 -->
-  <dialog id="wish-dialog" aria-label="写下我的心愿">
-    <form id="wish-form" method="dialog">
-      <h2>写下我的心愿</h2>
-      <p class="hint">最多 5 行，每行不超过 18 字。留空则使用默认寄语。</p>
-      <div id="wish-rows"></div>
-      <div class="dlg-actions">
-        <button type="button" id="wish-cancel" class="dlg-btn">取消</button>
-        <button type="submit" id="wish-save" class="dlg-btn primary">保存</button>
-      </div>
-    </form>
-  </dialog>
 
   <script src="src/app.js"></script>
 </body>
