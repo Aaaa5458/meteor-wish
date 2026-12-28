@@ -63,10 +63,12 @@
 - 写入必须读-改-写：GET 最新 → 同 id 幂等 → append → 排序截断 → PUT → 450ms 后 GET 校验；失败最多重试 5 次，随机退避 120–500ms。
 - 名字 Unicode 字符 ≤12，祝福语 ≤50；trim 后纯空白报错；非法字段、超限或非字符串项读取时过滤。
 - 所有用户内容只能 `textContent` / `setAttribute` 写入，禁止 innerHTML 拼接；XSS 载荷不得生成元素。
-- 终帧 `t>=30.0` 显示 `#wish-dock`；`t>=28.0`（或 reduced-motion）星层 active。星点暖金 65% / 柔白 35%，呼吸闪烁与极轻微漂移，区别于斜向快速流星；热区桌面 ≥36px、手机 ≥40px。
-- 星点位置基于 wish.id 稳定 hash + 拒绝采样，避开 `#title`、`#lines`、`#finale`、`#controls`、`#wish-dock`；resize 后保持稳定相对布局，不遮挡标题五句与「元旦快乐！」。
-- 成功提交后不 reload、不自动关闭弹窗；弹窗切成功态，新星从约 `(0.5W, 0.88H)` 沿银河曲线 2.4–3.0s 升空落位，落位后可点击并轻微脉冲一次。
-- 星卡显示名字、祝福语、日期；弹窗 / 星卡打开期间 R 键不重播；Esc 先关闭弹窗 / 星卡；输入框内 R 不被吃掉。
+- 终帧 `t>=30.0` 显示 `#wish-dock`；`t>=28.0`（或 reduced-motion）星笺层 active。每条愿望渲染为半透明光笺气泡：桌面约 72–90px、手机约 62–72px；暖金约 65%、柔白约 35%；多层柔光、细描边、内部高光渐变与底部尾光点。笺内显示名字（≤12 Unicode 字）与祝福摘要（前 8–12 字，省略号截断）。
+- 气泡由 JS 调度池轮播：桌面同屏最多 9 个、手机最多 5 个；约每 1.0–1.5s 从底部冒出，生命周期约 10–14s（升起 → 锚点漂浮呼吸 → 向上淡出），淡出后回到愿望队列再次轮播。数量多时分层错位、抽取纵向安全槽位。
+- 锚点基于 wish.id 稳定 hash + 安全槽位选择，避开 `#title`、`#lines`、`#finale`、`#controls`、`#wish-dock`；运动路径可经过文字后方，但锚点不得遮挡标题、五句正文、片尾或控件。resize 后保持稳定相对布局。
+- 气泡按钮热区桌面 ≥64px、手机 ≥60px；详情卡关闭按钮热区 ≥36px。所有用户内容只走 `textContent` / `setAttribute`。
+- 成功提交后不 reload；成功态短暂展示约 700ms 后自动收起弹窗（以免模态层遮挡底部中央升起的大星笺）。专享大号暖金星笺约 90–110px，从屏幕底部中央升起并斜向飞入空闲安全星位，带光晕扩散环与 3–6 颗拖尾光屑，约 2.9–3.2s 后落位漂浮；同时显示 `role=status` / `aria-live=polite` 的 toast「已点亮你的愿望星」，约 2.5s 自动消失。
+- 星卡显示完整名字、祝福语、日期；弹窗 / 星卡打开期间 R 键不重播；Esc 先关闭弹窗 / 星卡；输入框内 R 不被吃掉。
 - 离线或 API 失败时可预览动画与表单；失败保留全部输入、显示中文错误，不假装成功，不在本地伪造愿望星。
 - `window.__meteor.state().wishes = {count, loaded, error}`；`refreshWishes()` 供测试与手动刷新。
 
@@ -83,7 +85,8 @@ meteor-wish/
     favicon-64.png / apple-touch-icon.png(180) / icon-512.png
   src/style.css, src/app.js      纯原生 HTML/CSS/JS（canvas + requestAnimationFrame），不用框架
   scripts/build-standalone.mjs   把 css/js/字体/背景 base64 内联，产出 dist/index.html（=「流星寄语-元旦快乐-离线单文件.html」）
-  scripts/wish_sea_shots.py      祝福星海 mock 截图、布局校验与 report.json
+  scripts/wish_sea_shots.py      祝福星笺 mock 截图、布局校验与 report.json
+  scripts/wish_bubbles_record.py 星笺轮播 / 详情卡 / 新愿望大星笺录屏帧序列与 ffmpeg 合成
   dist/index.html                单文件站点（GitHub Pages 直接发布这一个文件）
   artifacts/                     参考帧、预览截图、字体候选、规格
 ```

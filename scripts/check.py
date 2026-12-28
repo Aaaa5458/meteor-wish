@@ -99,18 +99,22 @@ with sync_playwright() as p:
         assert ph not in source, "source short phrase: " + ph
 
     # XSS 只能作为纯文本显示，不得生成元素
-    pg.wait_for_selector(".wish-star", timeout=2000)
+    pg.evaluate("window.__meteor.seek(29.5)")
+    pg.wait_for_selector(".wish-bubble", timeout=2000)
+    first_bubble = pg.locator(".wish-bubble").first
+    assert first_bubble.locator(".bubble-name").inner_text() == "小星"
+    assert "新岁平安" in first_bubble.locator(".bubble-summary").inner_text()
     assert pg.locator("img").count() == 0
     card_name = pg.locator("#wish-card-name")
     card_msg = pg.locator("#wish-card-message")
-    pg.locator(".wish-star").nth(1).click()
+    pg.locator(".wish-bubble").nth(1).click()
     pg.wait_for_timeout(150)
     assert pg.evaluate("document.querySelector('#wish-card-name').textContent") == XSS_NAME
     assert pg.evaluate("document.querySelector('#wish-card-message').textContent") == XSS_MSG
     assert pg.locator("img").count() == 0
     pg.keyboard.press("Escape")
     pg.wait_for_timeout(100)
-    assert pg.evaluate("window.__meteor.state().t") < 30
+    assert pg.evaluate("window.__meteor.state().t") > 19
 
     # 弹窗打开时 R 不重播；textarea 内 R 也不重播
     pg.evaluate("window.__meteor.seek(29.5)")
@@ -136,9 +140,9 @@ with sync_playwright() as p:
     pg.click("#wish-submit")
     assert pg.locator("#wish-error").inner_text().startswith("祝福内容")
 
-    # 星点触控热区 ≥36px
-    box = pg.locator(".wish-star").first.bounding_box()
-    assert box["width"] >= 36 and box["height"] >= 36
+    # 星笺气泡触控热区：桌面 ≥64px
+    box = pg.locator(".wish-bubble").first.bounding_box()
+    assert box["width"] >= 64 and box["height"] >= 64
 
     # 页面不新增文案 / 愿望 localStorage
     assert pg.evaluate("localStorage.getItem('meteor-wish-wishes')") is None
@@ -179,16 +183,20 @@ with sync_playwright() as p:
     op.click("#btn-wish-entry")
     op.fill("#wish-name", "新访客")
     op.fill("#wish-message", "万事顺遂")
-    star_count_before = op.locator(".wish-star").count()
+    star_count_before = op.locator(".wish-bubble").count()
     op.click("#wish-submit")
-    op.wait_for_timeout(2200)
+    op.wait_for_selector("#wish-success-view:not([hidden])", timeout=10000)
     assert op.locator("#wish-success-view").is_visible()
-    assert op.locator(".wish-star").count() == star_count_before + 1
+    assert op.locator(".wish-bubble.special").count() == 1
+    op.wait_for_timeout(1000)
+    assert not op.locator("#wish-dialog").evaluate("d => d.open")
+    assert op.locator("#wish-toast").is_visible()
+    assert op.locator(".wish-bubble.special").count() == 1
+    assert op.locator(".wish-bubble").count() == star_count_before + 1
     body = ok_scope["received"]["body"]
     assert body["name"] == "meteor-wish-wishes"
     assert body["data"]["app"] == "meteor-wish-wishes-v1"
     assert len(body["data"]["wishes"]) <= 300
-    op.click("#wish-again")
     op.close()
 
     b.close()
