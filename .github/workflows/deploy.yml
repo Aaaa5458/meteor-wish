@@ -1,0 +1,133 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # 完整源码 + 二进制素材包（背景图、字体子集、OG 图、图标）；仅当仓库缺少源文件/素材时下载一次
+  SOURCE_BUNDLE_URL: "https://aka.doubaocdn.com/s/hc7nyD7mdl"
+
+jobs:
+  build:
+    # 防止「发布产物回写 main」产生的 bot 提交再次触发，避免循环
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Try enabling GitHub Pages (legacy main / root)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          code=$(curl -s -o /tmp/pages.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages")
+          echo "GET /pages -> HTTP $code"
+          if [ "$code" = "404" ]; then
+            curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              -d '{"build_type":"legacy","source":{"branch":"main","path":"/"}}' \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages" || true
+            echo
+          fi
+
+      - name: Fetch source and asset bundle (first run)
+        run: |
+          set -euo pipefail
+          if [ ! -f src/app.js ] || [ ! -f assets/bg-desktop.webp ] || [ ! -f scripts/index.source.html ]; then
+            echo "Source/assets missing in repo: downloading release bundle..."
+            curl -fsSL --retry 5 --retry-delay 4 --retry-all-errors -o /tmp/mw-source.zip "$SOURCE_BUNDLE_URL"
+            unzip -oq /tmp/mw-source.zip -d .
+          else
+            echo "Sources and assets already present."
+          fi
+          test -f index.html
+          test -f src/app.js
+          test -f src/style.css
+          test -f scripts/build-standalone.mjs
+          test -f assets/bg-desktop.webp
+          test -f assets/bg-mobile.webp
+          test -f assets/font-brush.woff2
+          test -f assets/og.jpg
+          ls -la src assets scripts | head -40
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build standalone single-file page
+        run: |
+          set -euo pipefail
+          cp scripts/index.source.html index.html
+          node --check src/app.js
+          node scripts/build-standalone.mjs
+          test -s dist/index.html
+          grep -q '我向流星许愿' dist/index.html
+          grep -q '元旦快乐' dist/index.html
+          if grep -qE '豆包|Doubao|AI生成|由AI' dist/index.html; then echo "dist/index.html contains forbidden text" >&2; exit 1; fi
+          if grep -qE 'https?://' dist/index.html; then echo "dist/index.html should be self-contained (no external URLs)" >&2; exit 1; fi
+          ls -la dist
+
+      - name: Commit site sources and assets back to main
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          touch .nojekyll
+          git add -A index.html src scripts assets .nojekyll
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit."
+            exit 0
+          fi
+          git commit -m "feat: add meteor-wish site sources and assets [skip ci]"
+          git pull --rebase origin main || true
+          git push origin HEAD:main
+
+      # 兼容当前 Pages 设置：Source 是 legacy main / (root)，把 dist/ 单文件产物同步回 main 根目录
+      - name: Publish production build to main root (Pages legacy main/root)
+        run: |
+          set -euo pipefail
+          cp dist/index.html index.html
+          touch .nojekyll
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A index.html .nojekyll
+          if git diff --cached --quiet; then
+            echo "main root already up to date with dist/."
+          else
+            git commit -m "chore: publish production meteor-wish build to main root [skip ci]"
+            git pull --rebase origin main || true
+            git push origin HEAD:main
+            echo "main root updated with dist/ production build."
+          fi
+
+      # 同时把同一份 dist/ 发布到 gh-pages 分支根目录（如 Pages Source 切到 gh-pages / (root) 可直接服务）
+      - name: Publish production build to gh-pages branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd dist
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          touch .nojekyll
+          git add -A
+          git commit -m "chore: deploy production meteor-wish build to gh-pages [skip ci]"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:gh-pages
+          echo "gh-pages branch updated with dist/ production build."
