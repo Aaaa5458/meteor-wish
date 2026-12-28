@@ -1,4 +1,4 @@
-# 流星寄语 · 元旦快乐 —— 复刻规格（v1，2026-12-28）
+# 流星寄语 · 元旦快乐 —— 复刻规格（v4.2，2026-12-28）
 
 参考视频：`/home/user/.doubao/agent_mode/workspace/.sessions/38456418886368002/attachments/live_1798421103892_1_video.mp4`
 （1280×720，30.09s，音轨静音）
@@ -56,19 +56,20 @@
 3. 任何时刻不得出现「豆包 / Doubao / AI生成 / 由AI」等字样；离线单文件内字体 / 图片全部内嵌。外链白名单仅 `https://api.restful-api.dev/objects/` 前缀，其它 `http(s)://` 必须为 0。
 4. 文案固定为第一节五句 + 标题 + 结尾；页面不提供模板切换入口，不读取旧版本 localStorage 模板 / 心愿键，也不使用 localStorage 保存愿望。
 
-## 四附、祝福星海（2026-12-28 增补）
+## 四附、祝福星海（v4.2 横向发光文字条，2026-12-28 增补）
 
 - 共享对象：`https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18`；PUT body 的 `name` 固定 `meteor-wish-wishes`，`data.app` 固定 `meteor-wish-wishes-v1`。
 - 每条 wish：`{id, name, message, date:"YYYY-MM-DD", ts:毫秒}`；id 为不可猜测短串；按 `ts` 升序，最多 300 条，超出丢弃最旧。
 - 写入必须读-改-写：GET 最新 → 同 id 幂等 → append → 排序截断 → PUT → 450ms 后 GET 校验；失败最多重试 5 次，随机退避 120–500ms。
 - 名字 Unicode 字符 ≤12，祝福语 ≤50；trim 后纯空白报错；非法字段、超限或非字符串项读取时过滤。
 - 所有用户内容只能 `textContent` / `setAttribute` 写入，禁止 innerHTML 拼接；XSS 载荷不得生成元素。
-- 终帧 `t>=30.0` 显示 `#wish-dock`；`t>=28.0`（或 reduced-motion）星笺层 active。每条愿望渲染为半透明光笺气泡：桌面约 72–90px、手机约 62–72px；暖金约 65%、柔白约 35%；多层柔光、细描边、内部高光渐变与底部尾光点。笺内显示名字（≤12 Unicode 字）与祝福摘要（前 8–12 字，省略号截断）。
-- 气泡由 JS 调度池轮播：桌面同屏最多 9 个、手机最多 5 个；约每 1.0–1.5s 从底部冒出，生命周期约 10–14s（升起 → 锚点漂浮呼吸 → 向上淡出），淡出后回到愿望队列再次轮播。数量多时分层错位、抽取纵向安全槽位。
-- 锚点基于 wish.id 稳定 hash + 安全槽位选择，避开 `#title`、`#lines`、`#finale`、`#controls`、`#wish-dock`；运动路径可经过文字后方，但锚点不得遮挡标题、五句正文、片尾或控件。resize 后保持稳定相对布局。
-- 气泡按钮热区桌面 ≥64px、手机 ≥60px；详情卡关闭按钮热区 ≥36px。所有用户内容只走 `textContent` / `setAttribute`。
-- 成功提交后不 reload；成功态短暂展示约 700ms 后自动收起弹窗（以免模态层遮挡底部中央升起的大星笺）。专享大号暖金星笺约 90–110px，从屏幕底部中央升起并斜向飞入空闲安全星位，带光晕扩散环与 3–6 颗拖尾光屑，约 2.9–3.2s 后落位漂浮；同时显示 `role=status` / `aria-live=polite` 的 toast「已点亮你的愿望星」，约 2.5s 自动消失。
-- 星卡显示完整名字、祝福语、日期；弹窗 / 星卡打开期间 R 键不重播；Esc 先关闭弹窗 / 星卡；输入框内 R 不被吃掉。
+- 终帧 `t>=30.0` 显示 `#wish-dock`；`t>=28.0`（或 reduced-motion）文字条层 active。每条愿望渲染为 `.wish-strip` 横向发光完整文字条：轻薄半透明暖金 / 柔白光带 + 细下边线与微光晕；不是厚重卡片、圆角大块或尾光点。条内只显示祝福全文，不显示名字。
+- 条内文字为 `.strip-text`，使用 `textContent = wish.message`；禁止省略号、摘要截断或只显示片段。单行完整显示，超长最多优雅换两行；`white-space: normal`、`overflow-wrap: break-word`、`text-overflow: clip`。桌面字号 `clamp(16px, 1.35vw, 21px)`，手机 `clamp(14px, 3.6vw, 17px)`；条宽随文字自适应，桌面 `max-width: min(760px, 100vw - 32px)`，手机左右至少 16px 安全边距；条高约 40–52px，整条按钮为热区，手机最小高度 44px。
+- 文字条由 JS 调度池轮播：桌面同屏最多 7 条、手机最多 3 条；约每 1.2s 从底部冒出，生命周期约 12–14s（升起 → 锚点轻微漂浮 → 向上淡出），淡出后回到愿望队列再次轮播，所有愿望都会轮到。
+- 锚点使用固定安全槽位表，并按真实 `getBoundingClientRect()` 记录 `anchorRect`；候选槽位与 `#title`、每个 `#lines li`、`#finale`、`#controls`、`#wish-dock` 做矩形重叠校验。同时存在的条之间也不得重叠；运动路径可经过文字后方，但落位锚点不得遮挡标题、五句正文、片尾或控件。resize 后按原槽位重新落位。
+- 文字条按钮热区满足整条点击；详情卡关闭按钮热区 ≥36px。所有用户内容只走 `textContent` / `setAttribute`，不拼接 HTML；XSS 载荷不得生成元素。
+- 成功提交后不 reload；成功态短暂展示约 700ms 后自动收起弹窗，以免模态层遮挡底部中央升起的新条。新提交条从屏幕底部中央升起，带约 2.8s 高亮光晕呼吸与轻微上升；为避免与普通条同槽重叠，它复用一条最早普通条的安全槽位，随后汇入星海。同时显示 `role=status` / `aria-live=polite` 的 toast「已点亮你的愿望星」，约 2.5s 自动消失。
+- 详情卡显示完整名字、完整祝福语、日期；弹窗 / 详情卡打开期间 R 键不重播；Esc 先关闭弹窗 / 详情卡；输入框内 R 不被吃掉。
 - 离线或 API 失败时可预览动画与表单；失败保留全部输入、显示中文错误，不假装成功，不在本地伪造愿望星。
 - `window.__meteor.state().wishes = {count, loaded, error}`；`refreshWishes()` 供测试与手动刷新。
 
@@ -85,8 +86,8 @@ meteor-wish/
     favicon-64.png / apple-touch-icon.png(180) / icon-512.png
   src/style.css, src/app.js      纯原生 HTML/CSS/JS（canvas + requestAnimationFrame），不用框架
   scripts/build-standalone.mjs   把 css/js/字体/背景 base64 内联，产出 dist/index.html（=「流星寄语-元旦快乐-离线单文件.html」）
-  scripts/wish_sea_shots.py      祝福星笺 mock 截图、布局校验与 report.json
-  scripts/wish_bubbles_record.py 星笺轮播 / 详情卡 / 新愿望大星笺录屏帧序列与 ffmpeg 合成
+  scripts/wish_sea_shots.py      祝福文字条 mock 截图、布局校验与 report.json
+  scripts/wish_bubbles_record.py 文件名保留兼容；内部使用 .wish-strip，录制文字条轮播 / 详情卡 / 新提交高亮条与 toast
   dist/index.html                单文件站点（GitHub Pages 直接发布这一个文件）
   artifacts/                     参考帧、预览截图、字体候选、规格
 ```

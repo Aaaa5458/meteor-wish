@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""录制祝福星笺轮播：多条气泡升起漂浮、点开详情卡、新愿望大星笺升空 + toast。
+"""录制祝福文字条轮播：多条发光横条升起漂浮、点开详情卡、新愿望高亮条升空 + toast。
 
 Playwright 逐帧截图，系统 ffmpeg 合成 VP9 webm；仅本地 mock API，不写生产对象。
 """
@@ -23,15 +23,15 @@ DURATION = 20.0
 FRAME_COUNT = int(round(DURATION * FPS))
 
 MOCK = [
-    {"id": "w_r1", "name": "小星", "message": "新岁平安，星光相伴", "date": "2026-12-28", "ts": 1798438400001},
+    {"id": "w_r1", "name": "清禾", "message": "愿新的一年眼里常有星河，心中永有热爱", "date": "2026-12-28", "ts": 1798438400001},
     {"id": "w_r2", "name": "星河", "message": "愿前路璀璨，万事顺意", "date": "2026-12-28", "ts": 1798438400002},
     {"id": "w_r3", "name": "月明", "message": "奔赴都有回响", "date": "2026-12-28", "ts": 1798438400003},
     {"id": "w_r4", "name": "云舟", "message": "平安喜乐如常", "date": "2026-12-28", "ts": 1798438400004},
     {"id": "w_r5", "name": "晚风", "message": "所有等待都不被辜负", "date": "2026-12-28", "ts": 1798438400005},
     {"id": "w_r6", "name": "拾光", "message": "愿眼里常有星河热爱", "date": "2026-12-28", "ts": 1798438400006},
-    {"id": "w_r7", "name": "南风", "message": "岁岁安然万事如愿", "date": "2026-12-28", "ts": 1798438400007},
+    {"id": "w_r7", "name": "南风", "message": "星辰点亮平凡日常", "date": "2026-12-28", "ts": 1798438400007},
     {"id": "w_r8", "name": "星野", "message": "奔赴山海皆有归途", "date": "2026-12-28", "ts": 1798438400008},
-    {"id": "w_r9", "name": "清禾", "message": "新的一年温柔明亮", "date": "2026-12-28", "ts": 1798438400009},
+    {"id": "w_r9", "name": "小星", "message": "新岁平安，星光相伴", "date": "2026-12-28", "ts": 1798438400009},
     {"id": "w_r10", "name": "小舟", "message": "平安喜乐未来可期", "date": "2026-12-28", "ts": 1798438400010},
 ]
 
@@ -64,11 +64,11 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)))
 
     page.goto(BASE + "?t=30.0")
-    page.wait_for_function("document.querySelectorAll('.wish-bubble:not(.special)').length >= 9", timeout=10000)
+    page.wait_for_function("document.querySelectorAll('.wish-strip:not(.special)').length >= 7", timeout=10000)
 
     for i in range(FRAME_COUNT):
         if i == 40:
-            page.locator(".wish-bubble:not(.special)").first.click()
+            page.locator(".wish-strip:not(.special)").first.click()
             report["actions"].append({"frame": i, "action": "open-wish-card"})
         elif i == 43:
             page.click("#wish-card-close")
@@ -84,7 +84,7 @@ with sync_playwright() as p:
             page.click("#wish-submit")
             page.wait_for_timeout(1200)
             post_submit = {
-                "special_bubble": page.locator(".wish-bubble.special").count(),
+                "special_bubble": page.locator(".wish-strip.special").count(),
                 "toast_visible": page.locator("#wish-toast").is_visible(),
             }
             report["actions"].append({"frame": i, "action": "submit-wish"})
@@ -92,8 +92,8 @@ with sync_playwright() as p:
         page.wait_for_timeout(100)
         page.screenshot(path=str(FRAME_DIR / f"frame_{i:04d}.jpg"), type="jpeg", quality=75)
 
-    report["bubble_count_final"] = page.locator(".wish-bubble").count()
-    report["special_bubble_final"] = page.locator(".wish-bubble.special").count()
+    report["strip_count_final"] = page.locator(".wish-strip").count()
+    report["special_bubble_final"] = page.locator(".wish-strip.special").count()
     report["toast_visible_final"] = page.locator("#wish-toast").is_visible()
     report["post_submit"] = post_submit
     report["console_errors"] = errors

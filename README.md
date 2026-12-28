@@ -21,24 +21,27 @@
 
 文案由源码固定，URL 参数、`localStorage` 或旧缓存都不会改变显示内容；页面不读取旧版本遗留的模板 / 自定义心愿键，也不使用 `localStorage` 保存文案或愿望。
 
-## 祝福星海（共享愿望 · v4.1 星笺气泡）
+## 祝福星海（共享愿望 · v4.2 横向发光文字条）
 
-终帧稳定后，右下角出现低调入口「✎ 写下我的新年祝福」；每条已加载祝福都会渲染为有体积感的半透明光笺气泡，从屏幕底部陆续升起、漂浮呼吸、淡出后再回到队列轮播。
+终帧稳定后，右下角出现低调入口「✎ 写下我的新年祝福」；每条已加载祝福都会渲染为轻薄的横向发光完整文字条 `.wish-strip`，从屏幕底部陆续升起、轻微漂浮、淡出后再回到队列轮播。
 
-- **气泡视觉**：桌面约 78px、手机约 68px；暖金约 65%、柔白约 35%。气泡带多层柔光、细描边、内部高光渐变与底部小尾光点；笺内直接显示名字（最多 12 字）与祝福摘要（前 8–12 字，超出省略号）。
-- **轮播调度池**：桌面同屏最多 9 个、手机最多 5 个（手机端按正文与片尾之间的真实空带排两行，避免叠压）；约每 1.0–1.5s 冒出一个，单个生命周期约 10–14s（底部升起 → 锚点漂浮呼吸 → 向上淡出）。多条愿望分层错位占用安全槽位，避免拥挤重叠；锚点避开标题、五句正文、片尾、`#controls` 与 `#wish-dock`。
-- **新提交愿望**：提交成功后不 reload；成功态短暂展示约 0.7s 后自动收起弹窗，让专享大号暖金星笺（桌面约 104×100px、手机约 92×88px）从屏幕底部中央升起并斜向飞入空闲星位，带光晕扩散环与小拖尾光屑，随后汇入星海；页面同时出现 `role=status` / `aria-live=polite` 的短暂提示「已点亮你的愿望星」。
+- **文字条视觉**：暖金约 65%、柔白约 35%；条体是半透明浅光带 + 细下边线与微光晕，不使用厚重卡片、圆角大块、尾光点或名字标签。条内只显示祝福全文，不显示提交者名字。
+- **完整文案与排版**：祝福语通过 `textContent` 写入 `.strip-text`，禁止省略号与摘要截断；单行放不下时最多优雅换成两行。桌面字号 `clamp(16px, 1.35vw, 21px)`，手机 `clamp(14px, 3.6vw, 17px)`；条宽随文字自适应，桌面 `max-width: min(760px, 100vw - 32px)`，手机左右保留至少 16px 安全边距；条高约 40–52px，整条按钮为点击热区，手机最小高度 44px。
+- **轮播调度池**：桌面同屏最多 7 条、手机最多 3 条；约每 1.2s 冒出一条，单个生命周期约 12–14s（底部升起 → 锚点轻微漂浮 → 向上淡出）。条位使用固定安全槽位表，并按真实 `getBoundingClientRect()` 做占用与重叠校验；任何同时存在的文字条互不重叠，也不遮挡 `#title`、五句 `#lines`、`#finale`、`#controls` 与 `#wish-dock`。resize 后按原槽位重新落位。
+- **新提交愿望**：提交成功后不 reload；成功态弹窗约 0.7s 自动收起，让新条从屏幕底部中央升起，带约 2.8s 高亮光晕呼吸与轻微上升，随后复用一条普通文字条的安全槽位汇入星海；页面同时出现 `role=status` / `aria-live=polite` 的 toast「已点亮你的愿望星」，约 2.5s 自动消失。
 - **共享对象**：`https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18`；对象 `name` 固定为 `meteor-wish-wishes`，`data.app` 固定为 `meteor-wish-wishes-v1`。
 - **写入流程**：读最新列表 → 追加（同 id 视为幂等）→ 按时间戳排序并保留最多 300 条 → PUT → 等待 450ms 后 GET 校验；最多重试 5 次，退避 120–500ms。
 - **字段与限制**：每条为 `{id, name, message, date, ts}`；名字按 Unicode 字符限 12、祝福语限 50；空白输入不提交；非法或缺字段项在读取时安全过滤。
-- **安全**：名字、祝福语、日期与 aria-label 全部通过 `textContent` / `setAttribute` 写入，不拼接 HTML；XSS 载荷只作为纯文本显示。气泡按钮热区桌面 ≥64px、手机 ≥60px；详情卡关闭按钮 ≥36px。
+- **安全**：名字、祝福语、日期与 aria-label 全部通过 `textContent` / `setAttribute` 写入，不拼接 HTML；XSS 载荷只作为纯文本显示。文字条本身不显示名字；点击整条打开详情卡，卡内才显示完整姓名、完整祝福与日期；详情卡关闭按钮热区 ≥36px。
 - **离线边界**：`file://` 或 API 不可用时仍可预览动画并打开表单；提交失败保留全部输入并显示中文提示，不会假装成功，也不会在本地伪造已有愿望星。
 - **存储边界**：愿望只保存在共享 API；页面不新增愿望相关 `localStorage` 读写。
 
-## 并发与共享边界（v4.1 实测）
+## 并发与共享边界（v4.2 本地 mock 验收）
 
 - 公共对象无 CAS / ETag；写入依靠「GET → 追加 → PUT → 450ms 后 GET 校验」+ 最多 5 次退避重试。两个独立上下文同时提交的实测中，两条新愿望最终都保留；极端同时写入仍可能瞬时覆盖，如需强一致请替换为 CloudBase / Supabase 等带事务后端。
-- 线上双隔离浏览器上下文实测：A 提交 → B 全新上下文刷新可见并点开星卡（名字 + 祝福 + 日期）；本地测试全部由 Playwright route mock 拦截，不向生产对象写入测试愿望。
+- 公共 API（restful-api.dev）对未登录请求有约 50 次/24 小时的单出口 IP 限额，超限会返回 405；正常访客各自走自己的出口 IP，页面已内置中文失败提示并保留输入。若预计访客量较大，建议按上文替换为自有后端。
+- v4.2 本轮只做本地实现与 Playwright route mock 验收：`scripts/check.py`、`wish_sea_shots.py`、`wish_bubbles_record.py` 均拦截本地请求，不向生产 REST 对象写入测试愿望；线上共享 API 与部署由后续流程负责。
+- 本地测试覆盖：完整文案、条内无名字、无省略号、字号与安全边距、条间及正文/片尾/控件不重叠、点击开详情卡、XSS 纯文本、热区、成功 toast、special 高亮与双端 console error 为 0。
 - 文档以 `gh-pages` 同字节快照加速加载时仍走真实共享 API；部署后线上 `index.html` md5 应与本地 `dist/index.html` 一致。
 
 ## 动效时间轴（约 30 秒）
@@ -60,7 +63,7 @@
 - **重播**：仅左下角「重播」按钮（30s 后出现）或 `R` 键触发；点击画面空白 / 文字 / 控件容器不会重启；输入框内或带修饰键时按 `R` 不会误触
 - **环境音**：♪ 按钮，默认关闭；开启后用 Web Audio 实时合成柔和 Pad + 稀疏风铃，无任何外部音频文件
 - **减少动态**：系统开启「减弱动态效果」（`prefers-reduced-motion`）时直接呈现终画面静态构图
-- **祝福星笺**：已有愿望气泡在终帧后错峰从底部升起、漂浮呼吸并轮播；点击气泡（或键盘 Enter）打开星卡；弹窗 / 星卡打开期间 `R` 键不触发重播，Esc 先关闭弹窗或星卡。
+- **祝福文字条**：已有愿望在终帧后错峰从底部升起、轻微漂浮并轮播；点击整条文字条（或键盘 Enter）打开详情卡；弹窗 / 详情卡打开期间 `R` 键不触发重播，Esc 先关闭弹窗或详情卡。
 - **调试**：地址后加 `?t=13.5` 可定帧；控制台 `window.__meteor.seek(秒) / pause() / play() / restart() / refreshWishes() / state()` 供排查使用；`state().wishes` 返回 `{count, loaded, error}`。
 
 ## 自适应
@@ -89,8 +92,8 @@
 │   ├── build-standalone.mjs     # 把 CSS / JS / 背景 / 字体 / 图标 base64 内联，产出 dist/index.html
 │   ├── font-subset.py           # 字体子集生成 + cmap 覆盖核验 + 回写 manifest
 │   ├── shot.py                  # Playwright 定帧截图（固定文案各帧 + 离线终帧）
-│   ├── wish_sea_shots.py        # 祝福星笺入口 / 表单 / 升空气泡 / 星卡截图与布局校验（mock API）
-│   ├── wish_bubbles_record.py    # 星笺轮播、详情卡、新愿望大星笺 + toast 的帧序列录屏（mock API）
+│   ├── wish_sea_shots.py        # 祝福文字条入口 / 表单 / 升起条 / 详情卡截图与布局校验（mock API）
+│   ├── wish_bubbles_record.py    # 文件名保留兼容；内部使用 .wish-strip，录制文字条轮播、详情卡、新条 + toast（mock API）
 │   ├── check.py                 # 交互冒烟测试（唯一文案、星海 mock、重播保护、XSS、失败保留输入）
 │   ├── metrics.py               # 双端流星同屏数 / 帧间隔 / console 错误 / 字体与 dist 字节采集
 │   ├── record.py                # 0 → 30.5s 定帧序列 + 系统 ffmpeg 合成 recording.webm
@@ -112,7 +115,7 @@ python3 scripts/shot.py             # 定帧截图自检
 python3 scripts/check.py            # 交互冒烟测试
 python3 scripts/metrics.py          # 采集双端数量 / 帧间隔 / 错误 / 字节指标
 python3 scripts/record.py           # 合成 30.5s 录屏 recording.webm
-python3 scripts/wish_bubbles_record.py # 合成星笺轮播录屏 artifacts/wish-bubbles/recording.webm
+python3 scripts/wish_bubbles_record.py # 合成祝福文字条轮播录屏 artifacts/wish-bubbles/recording.webm
 python3 scripts/make-compare.py     # 生成参考帧对比拼图
 ```
 
@@ -124,12 +127,12 @@ python3 scripts/make-compare.py     # 生成参考帧对比拼图
 - `recording.webm`：0 → 30.5s 连续时间轴录屏（15fps 定帧采集 + VP9 编码，约 3.3 MB），覆盖开场光窗、流星雨、逐行手写与结尾聚拢
 - `screenshots/`：桌面 1440×900 与手机 390×844 各阶段定帧（固定文案 + 离线终帧），全部 0 console error、0 pageerror、0 failed request
 - `metrics.json`：双端 t=6.0 / 13.5 / 18.5 / 29.5 的 `visible_counts`（与视口矩形相交的可见流星）与 `total_counts`（数组总数）、帧间隔均值 / P95、dist 字节、错误计数、字体子集字节与字形数；`window.__meteor.state()` 返回值含 `meteors`（可见数）、`meteorsTotal`（总数）与 `wishes`
-- `artifacts/wish-sea/`：桌面 / 手机的已有星笺、入口、表单、升空气泡、星卡截图与 `report.json`
-- `artifacts/wish-bubbles/`：20s 星笺轮播录屏 `recording.webm`、帧序列与 `report.json`，覆盖多条气泡漂浮、点开详情卡、新愿望大星笺升空与 toast
+- `artifacts/wish-sea/`：桌面 / 手机的已有文字条、入口、表单、升起条、详情卡截图与 `report.json`
+- `artifacts/wish-bubbles/`：20s 文字条轮播录屏 `recording.webm`、帧序列与 `report.json`，覆盖多条横条漂浮、点开详情卡、新提交高亮条升空与 toast；目录与脚本文件名保留旧名以兼容既有产物路径
 
 外链白名单：`dist/index.html` 内仅允许 `https://api.restful-api.dev/objects/` 前缀；其它 `http(s)://` 链接必须为 0；禁用词 `豆包 / Doubao / AI生成 / 由AI` 为 0。
 
-实测参考值（1440×900 / 390×844）：桌面可见 151–160、总数 154–166，帧间隔均值 18.57ms / P95 16.8ms；手机可见 86–99、总数 93–103，均值 17.53ms / P95 16.8ms；`dist/index.html` 约 3.55 MB。
+实测参考值（1440×900 / 390×844）：桌面可见 148–161、总数 154–168，帧间隔均值 18.44ms / P95 16.8ms；手机可见 86–98、总数 94–103，均值 17.21ms / P95 16.7ms；`dist/index.html` 约 3.56 MB。
 
 直接修改 `src/` 后重新构建即可；`index.html` 以 `scripts/index.source.html` 为源模板，两者须保持一致。
 

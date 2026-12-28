@@ -90,7 +90,7 @@
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var rafId = 0;
   var lastTs = 0;
-  var wishState = { wishes: [], loaded: false, error: null, submitting: false, dialogOpen: false, cardOpen: false, recent: [], active: [], cursor: 0, timer: null, started: false };
+  var wishState = { wishes: [], loaded: false, error: null, submitting: false, dialogOpen: false, cardOpen: false, recent: [], active: [], cursor: 0, slotCursor: 0, timer: null, started: false };
 
   function activeLines() {
     return FIXED_LINES;
@@ -128,7 +128,7 @@
 
     layoutCopy();
     buildFinaleTargets();
-    if (wishLayer) relayoutWishBubbles();
+    if (wishLayer) relayoutWishStrips();
   }
 
   function layoutCopy() {
@@ -766,7 +766,7 @@
     // 重播按钮 30s 后显示
     btnReplay.classList.toggle("show", t >= T.replayShow);
 
-    // 祝福星海入口与星笺层：终帧后浮现；重播 seek(0) 时隐藏
+    // 祝福星海入口与文字条层：终帧后浮现；重播 seek(0) 时隐藏
     wishDock.classList.toggle("ready", t >= T.wishShow);
     var layerActive = reducedMotion || t >= 28.0;
     wishLayer.classList.toggle("active", layerActive);
@@ -780,7 +780,7 @@
     render(0);
   }
   function resetDynamic() {
-    clearWishBubbles();
+    clearWishStrips();
     meteors.length = 0; dust.length = 0; brightFired = {};
     finaleParticles.forEach(function (pt) {
       var bx = 0.62 * W, by = 0.55 * H;
@@ -873,7 +873,7 @@
       wishState.loaded = true;
       wishState.error = err;
     }
-    renderWishBubbles();
+    renderWishStrips();
     updateWishDock();
   }
 
@@ -913,128 +913,113 @@
   }
 
   function blockedRects() {
-    var selectors = ["#title", "#lines", "#finale", "#controls", "#wish-dock"];
+    var selectors = ["#title", "#finale", "#controls", "#wish-dock"];
     var pad = isPortrait ? 14 : 28;
-    return selectors.map(function (sel) {
+    var rects = selectors.map(function (sel) {
       var el = document.getElementById(sel.slice(1));
       if (!el) return null;
       var r = el.getBoundingClientRect();
       return { left: r.left - pad, right: r.right + pad, top: r.top - pad, bottom: r.bottom + pad };
     }).filter(Boolean);
-  }
-
-  function hitsBlock(x, y, rects, half) {
-    return rects.some(function (r) {
-      return x + half >= r.left && x - half <= r.right && y + half >= r.top && y - half <= r.bottom;
-    });
-  }
-
-  function bubblePoolSize() { return isPortrait ? 5 : 9; }
-
-  function wishSummary(message) {
-    var chars = Array.from(message);
-    var max = isPortrait ? 10 : 12;
-    return chars.length > max ? chars.slice(0, max).join("") + "…" : message;
-  }
-
-  function safeAnchor(wish, active, special) {
-    var rects = blockedRects();
-    var cols = isPortrait ? [0.22, 0.5, 0.78] : [0.18, 0.38, 0.62, 0.82];
-    var rows = isPortrait ? [0.24, 0.42, 0.60] : [0.22, 0.38, 0.54, 0.70];
-    var rects = blockedRects();
-    var half = isPortrait ? (special ? 52 : 38) : (special ? 54 : 48);
-    if (isPortrait) {
-      // 手机端按正文底边到片尾顶边的真实空带排两行，避免气泡互相叠压或压到文案
-      var linesEl = document.getElementById("lines");
-      var finaleEl = document.getElementById("finale");
-      if (linesEl && finaleEl) {
-        var lr = linesEl.getBoundingClientRect();
-        var fr = finaleEl.getBoundingClientRect();
-        var bandTop = lr.bottom + 14 + half + 6;
-        var bandBot = fr.top - 14 - half - 6;
-        if (bandBot - bandTop > 80) rows = [bandTop / H, bandBot / H];
-        else if (bandBot > bandTop) rows = [((bandTop + bandBot) / 2) / H];
-      }
-    }
-    var h = wishHash(wish.id);
-    var radius = isPortrait ? 92 : 112;
-    var cands = [];
-    rows.forEach(function (fy, ri) {
-      cols.forEach(function (fx, ci) {
-        cands.push({ x: fx * W, y: fy * H, order: ((h + ri * 7 + ci * 13) % 100) / 100 });
+    var lines = document.getElementById("lines");
+    if (lines) {
+      Array.prototype.forEach.call(lines.children, function (li) {
+        var r = li.getBoundingClientRect();
+        rects.push({ left: r.left - pad, right: r.right + pad, top: r.top - pad, bottom: r.bottom + pad });
       });
-    });
-    cands.sort(function (a, b) { return a.order - b.order; });
-    var free = cands.filter(function (c) { return !hitsBlock(c.x, c.y, rects, half); });
-    var pool = free.length ? free : cands;
-    for (var i = 0; i < pool.length; i++) {
-      var c = pool[i];
-      var busy = active.some(function (r) { return Math.hypot(r.anchor.x - c.x, r.anchor.y - c.y) < radius; });
-      if (!busy) return c;
     }
-    var best = pool[0];
-    var bestCount = Infinity;
-    pool.forEach(function (c) {
-      var count = active.filter(function (r) { return Math.hypot(r.anchor.x - c.x, r.anchor.y - c.y) < radius; }).length;
-      if (count < bestCount) { bestCount = count; best = c; }
-    });
-    return best;
+    return rects;
   }
 
-  function createBubble(wish, special) {
+  function rectsOverlap(a, b, gap) {
+    gap = gap || 4;
+    return !(a.right + gap <= b.left || b.right + gap <= a.left || a.bottom + gap <= b.top || b.bottom + gap <= a.top);
+  }
+
+  function stripPoolSize() { return isPortrait ? 3 : 7; }
+
+  function wishSlots() {
+    var xs, ys;
+    if (isPortrait) {
+      var lines = document.getElementById("lines");
+      var finale = document.getElementById("finale");
+      var last = lines && lines.children.length ? lines.children[lines.children.length - 1] : null;
+      var top = last ? last.getBoundingClientRect().bottom + 44 : H * 0.42;
+      var finish = finale ? finale.getBoundingClientRect().top - 22 : bottomSafeY();
+      ys = [top, (top + finish) / 2, finish - 48].filter(function (y) { return y > 80 && y < finish; });
+      xs = [0.5];
+    } else {
+      xs = [0.62, 0.82];
+      ys = [0.20, 0.32, 0.44, 0.56, 0.68, 0.78].map(function (f) { return f * H; }).filter(function (y) { return y > 80 && y < bottomSafeY(); });
+    }
+    var slots = [];
+    ys.forEach(function (y) { xs.forEach(function (fx) { slots.push({ x: fx * W, y: y }); }); });
+    return slots;
+  }
+
+  function centerRect(anchor, width, height) {
+    return { left: anchor.x - width / 2, right: anchor.x + width / 2, top: anchor.y - height / 2, bottom: anchor.y + height / 2 };
+  }
+
+  function safeAnchor(slotIndex, width, height) {
+    var slots = wishSlots();
+    var occupied = wishState.active.map(function (r) { return r.anchorRect; });
+    var blocked = blockedRects();
+    var stripGap = isPortrait ? 12 : 18;
+    for (var k = 0; k < slots.length; k++) {
+      var candidate = slots[k];
+      var r = centerRect(candidate, width, height);
+      var safeFromCopy = blocked.every(function (b) { return b && !rectsOverlap(r, b, 2); });
+      var safeFromStrips = occupied.every(function (b) { return b && !rectsOverlap(r, b, stripGap); });
+      if (safeFromCopy && safeFromStrips) return candidate;
+    }
+    return null;
+  }
+
+  function bottomSafeY() { return H - (isPortrait ? 118 : 108); }
+
+  function createStrip(wish, special) {
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "wish-bubble " + (wishHash(wish.id) % 100 < 65 ? "warm" : "white") + (special ? " special" : "");
+    btn.className = "wish-strip " + (wishHash(wish.id) % 100 < 65 ? "warm" : "white") + (special ? " special" : "");
     btn.dataset.id = wish.id;
     btn.setAttribute("aria-label", wish.name + "：" + wish.message);
     btn.style.setProperty("--drift", rand(8, 14).toFixed(2) + "s");
     btn.style.setProperty("--breath", rand(2.8, 4.6).toFixed(2) + "s");
     btn.style.setProperty("--dx", rand(-6, 6).toFixed(1) + "px");
 
-    var inner = document.createElement("span");
-    inner.className = "bubble-inner";
-    var name = document.createElement("span");
-    name.className = "bubble-name";
-    name.textContent = wish.name;
-    var summary = document.createElement("span");
-    summary.className = "bubble-summary";
-    summary.textContent = wishSummary(wish.message);
-    inner.appendChild(name);
-    inner.appendChild(summary);
-    btn.appendChild(inner);
-    var tail = document.createElement("span");
-    tail.className = "bubble-tail";
-    btn.appendChild(tail);
+    var text = document.createElement("span");
+    text.className = "strip-text";
+    text.textContent = wish.message;
+    btn.appendChild(text);
 
-    if (special) {
-      var halo = document.createElement("span");
-      halo.className = "halo";
-      btn.appendChild(halo);
-      for (var t = 0; t < 5; t++) {
-        var trail = document.createElement("span");
-        trail.className = "trail";
-        trail.style.left = (18 + t * 16) + "%";
-        trail.style.setProperty("--trail-delay", (t * 0.12).toFixed(2) + "s");
-        btn.appendChild(trail);
-      }
-    }
     btn.addEventListener("click", function (e) { e.stopPropagation(); openWishCard(wish.id); });
     return btn;
   }
 
-  function spawnBubble(wish, special) {
+  function spawnStrip(wish, special, slotOverride) {
     var active = wishState.active;
-    var anchor = safeAnchor(wish, active, special);
-    var el = createBubble(wish, special);
-    el.style.left = (special ? W * 0.5 : anchor.x) + "px";
+    var el = createStrip(wish, special);
+    el.style.left = (special ? W * 0.5 : W / 2) + "px";
     el.style.top = (H + 90) + "px";
     wishLayer.appendChild(el);
-    var rec = { wish: wish, el: el, anchor: anchor, special: special, floatTimer: null, fadeTimer: null };
+    var box = el.getBoundingClientRect();
+    var width = box.width || (isPortrait ? 260 : 360);
+    var height = box.height || 48;
+    var slotIndex = slotOverride != null ? slotOverride : wishState.slotCursor++;
+    var anchor = safeAnchor(slotIndex, width, height);
+    if (!anchor) { el.remove(); return null; }
+    var rec = {
+      wish: wish, el: el, anchor: anchor, special: special, slotIndex: slotIndex,
+      anchorRect: centerRect(anchor, width, height),
+      width: width, height: height,
+      floatTimer: null, fadeTimer: null
+    };
     active.push(rec);
 
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
-        if (special) el.style.left = anchor.x + "px";
+        el.style.left = anchor.x + "px";
         el.style.top = anchor.y + "px";
         el.classList.add("rise");
       });
@@ -1044,12 +1029,12 @@
     rec.floatTimer = setTimeout(function () { el.classList.add("float"); }, riseMs);
     if (!reducedMotion) {
       var life = special ? 14000 : 12000;
-      rec.fadeTimer = setTimeout(function () { leaveBubble(rec); }, riseMs + life);
+      rec.fadeTimer = setTimeout(function () { leaveStrip(rec); }, riseMs + life);
     }
     return rec;
   }
 
-  function leaveBubble(rec) {
+  function leaveStrip(rec) {
     if (!rec || rec.el.dataset.leaving) return;
     rec.el.dataset.leaving = "1";
     rec.el.classList.add("leaving");
@@ -1058,29 +1043,28 @@
     setTimeout(function () {
       wishState.active = wishState.active.filter(function (r) { return r !== rec; });
       rec.el.remove();
-      scheduleNextBubble();
+      scheduleNextStrip();
     }, 500);
   }
 
-  function scheduleNextBubble() {
+  function scheduleNextStrip() {
     clearTimeout(wishState.timer);
     if (!wishLayer.classList.contains("active") || !wishState.wishes.length) return;
-    if (wishState.active.length >= Math.min(wishState.wishes.length, bubblePoolSize())) return;
-    wishState.timer = setTimeout(spawnNextBubble, reducedMotion ? 0 : 1200);
+    if (wishState.active.length >= Math.min(wishState.wishes.length, stripPoolSize())) return;
+    wishState.timer = setTimeout(spawnNextStrip, reducedMotion ? 0 : 1200);
   }
 
-  function spawnNextBubble() {
+  function spawnNextStrip() {
     if (!wishLayer.classList.contains("active")) return;
-    if (wishState.active.length >= Math.min(wishState.wishes.length, bubblePoolSize())) return;
+    if (wishState.active.length >= Math.min(wishState.wishes.length, stripPoolSize())) return;
     var wish = wishState.wishes[wishState.cursor % wishState.wishes.length];
-    wishState.cursor += 1;
-    if (wish) spawnBubble(wish, false);
-    scheduleNextBubble();
+    if (wish && spawnStrip(wish, false)) wishState.cursor += 1;
+    scheduleNextStrip();
   }
 
   function startWishPool() {
     wishState.started = true;
-    spawnNextBubble();
+    spawnNextStrip();
   }
 
   function stopWishPool() {
@@ -1089,13 +1073,14 @@
     wishState.started = false;
   }
 
-  function clearWishBubbles() {
+  function clearWishStrips() {
     wishState.active.forEach(function (rec) { rec.el.remove(); });
     wishState.active = [];
     wishState.cursor = 0;
+    wishState.slotCursor = 0;
   }
 
-  function renderWishBubbles() {
+  function renderWishStrips() {
     var ids = new Set(wishState.wishes.map(function (w) { return w.id; }));
     wishState.active.forEach(function (rec) {
       if (!ids.has(rec.wish.id)) rec.el.remove();
@@ -1103,14 +1088,17 @@
     wishState.active = wishState.active.filter(function (rec) { return ids.has(rec.wish.id); });
     wishState.cursor = 0;
     if (wishLayer.classList.contains("active")) startWishPool();
-    else scheduleNextBubble();
+    else scheduleNextStrip();
   }
 
-  function relayoutWishBubbles() {
+  function relayoutWishStrips() {
     wishState.active.forEach(function (rec) {
-      var anchor = safeAnchor(rec.wish, wishState.active.filter(function (r) { return r !== rec; }));
+      var anchor = safeAnchor(rec.slotIndex, rec.width, rec.height);
+      if (!anchor) return;
       rec.anchor = anchor;
+      rec.anchorRect = centerRect(anchor, rec.width, rec.height);
       rec.el.style.left = anchor.x + "px";
+      rec.el.style.top = anchor.y + "px";
     });
   }
 
@@ -1129,8 +1117,23 @@
 
   function onWishSaved(wish) {
     var old = wishState.active.find(function (r) { return r.wish.id === wish.id; });
-    if (old) leaveBubble(old);
-    spawnBubble(wish, true);
+    if (old) leaveStrip(old);
+    // 新条从下方中央升起；优先替换最靠下的一条，避免上升途中穿过其它文字条
+    var ordered = wishState.active.slice().sort(function (a, b) { return b.anchor.y - a.anchor.y; });
+    var replaced = ordered[0];
+    if (replaced) {
+      replaced.el.remove();
+      wishState.active = wishState.active.filter(function (r) { return r !== replaced; });
+    }
+    var rec = spawnStrip(wish, true, replaced ? replaced.slotIndex : 0);
+    if (!rec) {
+      var next = wishState.active.slice().sort(function (a, b) { return b.anchor.y - a.anchor.y; })[0];
+      if (next) {
+        next.el.remove();
+        wishState.active = wishState.active.filter(function (r) { return r !== next; });
+        spawnStrip(wish, true, next.slotIndex);
+      }
+    }
     showWishToast();
     updateWishDock();
   }
@@ -1220,7 +1223,7 @@
         wishFormView.hidden = true;
         wishSuccessCount.textContent = "你是第 " + wishState.wishes.length + " 颗愿望星";
         wishSuccessView.hidden = false;
-        // 成功态短暂停留后自动收起，让底部中央升起的大星笺与光晕、拖尾完整可见；toast 继续提示
+        // 成功态短暂停留后自动收起，让底部中央升起的高亮文字条与光晕呼吸完整可见；toast 继续提示
         clearTimeout(wishAutoCloseTimer);
         wishAutoCloseTimer = setTimeout(function () { closeWishDialog(); }, 700);
       } catch (err) {

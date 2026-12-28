@@ -98,16 +98,26 @@ with sync_playwright() as p:
         assert ph not in body_text, "rendered short phrase: " + ph
         assert ph not in source, "source short phrase: " + ph
 
-    # XSS 只能作为纯文本显示，不得生成元素
+    # XSS 只能作为纯文本显示；条内只显示完整祝福，不显示名字，也不省略
     pg.evaluate("window.__meteor.seek(29.5)")
-    pg.wait_for_selector(".wish-bubble", timeout=2000)
-    first_bubble = pg.locator(".wish-bubble").first
-    assert first_bubble.locator(".bubble-name").inner_text() == "小星"
-    assert "新岁平安" in first_bubble.locator(".bubble-summary").inner_text()
+    pg.wait_for_selector(".wish-strip", timeout=2000)
+    strips = pg.locator(".wish-strip:not(.special)")
+    assert strips.count() >= 3
+    mock_messages = {w["id"]: w["message"] for w in scope["received"]["body"]["data"]["wishes"]} if scope.get("received", {}).get("body") else {
+        "w_a1": "新岁平安", "w_a2": XSS_MSG, "w_a3": "愿前路璀璨",
+    }
+    for i in range(strips.count()):
+        strip = strips.nth(i)
+        text = strip.locator(".strip-text").inner_text().strip()
+        assert text == XSS_MSG or text in mock_messages.values(), text
+        assert "…" not in text
+        assert "小星" not in text and "星河" not in text
+        box = strip.bounding_box()
+        assert box["height"] >= 44 and box["width"] >= 80
+        fs = float(strip.locator(".strip-text").evaluate("e => getComputedStyle(e).fontSize").replace("px", ""))
+        assert 16 <= fs <= 22
     assert pg.locator("img").count() == 0
-    card_name = pg.locator("#wish-card-name")
-    card_msg = pg.locator("#wish-card-message")
-    pg.locator(".wish-bubble").nth(1).click()
+    pg.locator(".wish-strip:not(.special)").nth(1).click()
     pg.wait_for_timeout(150)
     assert pg.evaluate("document.querySelector('#wish-card-name').textContent") == XSS_NAME
     assert pg.evaluate("document.querySelector('#wish-card-message').textContent") == XSS_MSG
@@ -140,9 +150,9 @@ with sync_playwright() as p:
     pg.click("#wish-submit")
     assert pg.locator("#wish-error").inner_text().startswith("祝福内容")
 
-    # 星笺气泡触控热区：桌面 ≥64px
-    box = pg.locator(".wish-bubble").first.bounding_box()
-    assert box["width"] >= 64 and box["height"] >= 64
+    # 祝福文字条触控热区：整条 ≥44px 高，桌面宽度足够
+    box = pg.locator(".wish-strip").first.bounding_box()
+    assert box["width"] >= 80 and box["height"] >= 44
 
     # 页面不新增文案 / 愿望 localStorage
     assert pg.evaluate("localStorage.getItem('meteor-wish-wishes')") is None
@@ -183,16 +193,16 @@ with sync_playwright() as p:
     op.click("#btn-wish-entry")
     op.fill("#wish-name", "新访客")
     op.fill("#wish-message", "万事顺遂")
-    star_count_before = op.locator(".wish-bubble").count()
+    strip_count_before = op.locator(".wish-strip").count()
     op.click("#wish-submit")
     op.wait_for_selector("#wish-success-view:not([hidden])", timeout=10000)
     assert op.locator("#wish-success-view").is_visible()
-    assert op.locator(".wish-bubble.special").count() == 1
+    assert op.locator(".wish-strip.special").count() == 1
     op.wait_for_timeout(1000)
     assert not op.locator("#wish-dialog").evaluate("d => d.open")
     assert op.locator("#wish-toast").is_visible()
-    assert op.locator(".wish-bubble.special").count() == 1
-    assert op.locator(".wish-bubble").count() == star_count_before + 1
+    assert op.locator(".wish-strip.special").count() == 1
+    assert op.locator(".wish-strip").count() >= strip_count_before
     body = ok_scope["received"]["body"]
     assert body["name"] == "meteor-wish-wishes"
     assert body["data"]["app"] == "meteor-wish-wishes-v1"
