@@ -147,6 +147,39 @@ html, body {
   will-change: opacity, text-shadow;
 }
 
+/* 结尾星光点缀：纯 SVG 四角星芒，不依赖 emoji 字体 */
+#sparkles {
+  position: absolute;
+  width: 1.4em;
+  height: 1.4em;
+  right: -0.55em;
+  top: -0.45em;
+  overflow: visible;
+}
+.spark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.spark-1 {
+  fill: #fff6e8;
+  filter: drop-shadow(0 0 5px rgba(255, 240, 200, 0.85));
+  animation: sparkleTwinkle 2.4s ease-in-out infinite;
+}
+.spark-2 {
+  fill: #dfeaff;
+  filter: drop-shadow(0 0 3px rgba(190, 215, 255, 0.7));
+  animation: sparkleTwinkle 2.0s ease-in-out 0.4s infinite;
+}
+.spark-3 {
+  fill: #dfeaff;
+  filter: drop-shadow(0 0 3px rgba(190, 215, 255, 0.7));
+  animation: sparkleTwinkle 2.2s ease-in-out 0.9s infinite;
+}
+@keyframes sparkleTwinkle {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
 /* ---------- 控件 ---------- */
 #controls {
   position: fixed;

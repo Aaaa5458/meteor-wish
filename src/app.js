@@ -6,16 +6,35 @@
   "use strict";
 
   /* ---------------- 固定文案（逐字，不得改动） ---------------- */
-  var DEFAULT_LINES = [
+  var TITLE_TEXT = "我向流星许愿，";
+  var FINALE_TEXT = "元旦快乐！";
+  var STORE_KEY = "meteor-wish-lines-v1";
+  var TPL_KEY = "meteor-wish-template-v1";
+
+  // 长笺版（视频原版，五句 + 原时间表）
+  var LONG_LINES = [
     "愿你眼里常有星河，心中亦有热爱；",
     "愿所有奔赴都有回响，",
     "所有等待都不被辜负。",
     "愿前路璀璨，万事顺意，",
     "岁岁皆有星光相伴。"
   ];
-  var TITLE_TEXT = "我向流星许愿，";
-  var FINALE_TEXT = "元旦快乐！";
-  var STORE_KEY = "meteor-wish-lines-v1";
+
+  // 两套内置模板：短笺（默认，三句）/ 长笺（视频原版，五句）
+  var TEMPLATES = {
+    short: {
+      label: "短笺",
+      lines: ["愿新岁有光，", "岁岁安然，", "万事如愿，"],
+      lineStart: [10.6, 13.4, 16.2],
+      lineEnd:   [13.4, 16.2, 18.5]
+    },
+    long: {
+      label: "长笺",
+      lines: LONG_LINES,
+      lineStart: [10.6, 13.8, 16.6, 19.4, 22.2],
+      lineEnd:   [13.8, 16.6, 19.4, 22.2, 24.8]
+    }
+  };
 
   /* ---------------- 时间轴节点（秒） ---------------- */
   var T = {
@@ -26,8 +45,6 @@
     titleEnd: 9.9,
     titleMoveStart: 10.0,
     titleMoveEnd: 10.4,
-    lineStart: [10.6, 13.8, 16.6, 19.4, 22.2],
-    lineEnd:   [13.8, 16.6, 19.4, 22.2, 24.8],
     burstStart: 24.8,
     burstEnd: 25.4,
     finaleStart: 25.5,
@@ -48,6 +65,7 @@
   var controls = document.getElementById("controls");
   var btnWish = document.getElementById("btn-wish");
   var btnAudio = document.getElementById("btn-audio");
+  var btnTemplate = document.getElementById("btn-template");
   var btnReplay = document.getElementById("btn-replay");
   var dialog = document.getElementById("wish-dialog");
   var wishForm = document.getElementById("wish-form");
@@ -58,11 +76,15 @@
 
   /* ---------------- 状态 ---------------- */
   var W = 0, H = 0, DPR = 1, u = 1, isPortrait = false;
-  var state = { t: 0, playing: true, finished: false };
+  var state = { t: 0, playing: true, finished: false, template: "short" };
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var rafId = 0;
   var lastTs = 0;
-  var wishLines = loadWish();
+  var wishLines = loadWish(); // 自定义心愿；空数组表示使用当前内置模板
+
+  function activeLines() {
+    return wishLines.length ? wishLines : TEMPLATES[state.template].lines;
+  }
 
   /* ---------------- 工具 ---------------- */
   function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
@@ -83,10 +105,23 @@
         if (Array.isArray(arr) && arr.length) return arr.slice(0, 5);
       }
     } catch (e) { /* 隐私模式等场景下静默兜底 */ }
-    return DEFAULT_LINES.slice();
+    return [];
   }
   function saveWish(arr) {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(arr)); } catch (e) {}
+  }
+  function loadTemplate() {
+    try {
+      var raw = localStorage.getItem(TPL_KEY);
+      if (raw) {
+        var v = JSON.parse(raw);
+        if (TEMPLATES[v]) return v;
+      }
+    } catch (e) {}
+    return "short";
+  }
+  function saveTemplate(name) {
+    try { localStorage.setItem(TPL_KEY, JSON.stringify(name)); } catch (e) {}
   }
 
   /* ---------------- 布局 / 缩放 ---------------- */
@@ -123,7 +158,7 @@
   /* ---------------- 文字构建 ---------------- */
   function renderLines() {
     linesEl.innerHTML = "";
-    wishLines.forEach(function (text, i) {
+    activeLines().forEach(function (text, i) {
       var li = document.createElement("li");
       li.textContent = text;
       li.dataset.index = i;
@@ -554,11 +589,14 @@
       titleEl.style.fontSize = lerp(fs0, fs1, mp) + "px";
     }
 
-    // 小字
+    // 小字（时间表随当前模板；自定义心愿沿用模板时间表按行索引分配）
+    var tpl = TEMPLATES[state.template];
     var lis = linesEl.querySelectorAll("li");
     lis.forEach(function (li, i) {
-      var p = clamp01((t - T.lineStart[i]) / (T.lineEnd[i] - T.lineStart[i]));
-      if (t < T.lineStart[i]) { li.style.opacity = 0; return; }
+      var st = tpl.lineStart[i] != null ? tpl.lineStart[i] : tpl.lineStart[0];
+      var en = tpl.lineEnd[i] != null ? tpl.lineEnd[i] : st + 2.8;
+      var p = clamp01((t - st) / (en - st));
+      if (t < st) { li.style.opacity = 0; return; }
       li.style.opacity = clamp01(p * 2.5).toFixed(3);
       li.style.clipPath = "inset(0 " + ((1 - p) * 100).toFixed(2) + "% 0 0)";
       if (p > 0 && p < 1) penDustOnElement(li, p);
@@ -624,6 +662,7 @@
     controls.classList.toggle("ready", controlsReady);
     btnWish.disabled = !controlsReady;
     btnAudio.disabled = !controlsReady;
+    btnTemplate.disabled = !controlsReady;
 
     // 重播按钮 30s 后显示
     btnReplay.classList.toggle("show", t >= T.replayShow);
@@ -647,13 +686,32 @@
     pause: function () { state.playing = false; },
     play: function () { state.playing = true; },
     restart: function () { seek(0); state.playing = true; },
-    state: function () { return { t: state.t, playing: state.playing, finished: state.finished }; }
+    setTemplate: switchTemplate,
+    state: function () {
+      return { t: state.t, playing: state.playing, finished: state.finished, template: state.template, lines: activeLines() };
+    }
   };
 
   /* ============================================================
      交互：重播 / 心愿编辑 / 环境音
      ============================================================ */
   function restart() { seek(0); state.playing = true; }
+
+  function updateTemplateLabel() {
+    var lbl = btnTemplate.querySelector(".ctl-label");
+    if (lbl) lbl.textContent = TEMPLATES[state.template].label;
+  }
+  // 切换内置模板：放弃自定义心愿，回到所选模板并从头重播
+  function switchTemplate(name) {
+    if (!TEMPLATES[name]) name = "short";
+    state.template = name;
+    wishLines = [];
+    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+    saveTemplate(name);
+    renderLines();
+    updateTemplateLabel();
+    restart();
+  }
 
   document.addEventListener("keydown", function (e) {
     if (e.key === "r" || e.key === "R") restart();
@@ -670,7 +728,7 @@
   /* ---- 心愿编辑 ---- */
   function openWish() {
     wishRows.innerHTML = "";
-    wishLines.forEach(function (text, i) {
+    activeLines().forEach(function (text, i) {
       var inp = document.createElement("input");
       inp.type = "text";
       inp.maxLength = 18;
@@ -681,6 +739,10 @@
     dialog.showModal();
   }
   btnWish.addEventListener("click", function (e) { e.stopPropagation(); openWish(); });
+  btnTemplate.addEventListener("click", function (e) {
+    e.stopPropagation();
+    switchTemplate(state.template === "short" ? "long" : "short");
+  });
 
   wishForm.addEventListener("submit", function (e) {
     e.preventDefault();
@@ -689,7 +751,6 @@
       var v = inp.value.trim().slice(0, 18);
       if (v) arr.push(v);
     });
-    if (!arr.length) arr = DEFAULT_LINES.slice();
     wishLines = arr.slice(0, 5);
     saveWish(wishLines);
     renderLines();
@@ -768,13 +829,16 @@
 
   /* ---------------- 启动 ---------------- */
   function init() {
+    state.template = loadTemplate();
+    var q = new URLSearchParams(location.search);
+    if (q.has("template") && TEMPLATES[q.get("template")]) state.template = q.get("template");
+    updateTemplateLabel();
     renderLines();
     resize();
     preloadBackground();
     initTwinkles();
 
     // URL 定帧 ?t=秒
-    var q = new URLSearchParams(location.search);
     if (q.has("t")) { seek(parseFloat(q.get("t"))); state.playing = false; }
 
     if (reducedMotion) {

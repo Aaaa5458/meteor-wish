@@ -7,7 +7,7 @@ ROOT = pathlib.Path("/home/user/Doubao/chats/38456418886368002/meteor-wish")
 SHOTS = ROOT / "artifacts" / "screenshots"
 SHOTS.mkdir(parents=True, exist_ok=True)
 
-DESKTOP_T = [0, 2, 4.0, 4.6, 5.0, 5.2, 6, 8.5, 13.5, 29.5]
+DESKTOP_T = [0, 4.6, 8.5, 13.5, 18.5, 29.5]
 MOBILE_T = [0, 4.6, 13.5, 29.5]
 
 errors = []
@@ -27,6 +27,10 @@ with sync_playwright() as p:
         dp.goto(f"http://127.0.0.1:8123/index.html?t={t}")
         dp.wait_for_timeout(600)
         dp.screenshot(path=str(SHOTS / f"desktop_t_{t}.png"))
+    # 长笺版终帧（视频原版五句）
+    dp.goto("http://127.0.0.1:8123/index.html?t=29.5&template=long")
+    dp.wait_for_timeout(600)
+    dp.screenshot(path=str(SHOTS / "desktop_long_t_29.5.png"))
     dp.close()
 
     mp = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
