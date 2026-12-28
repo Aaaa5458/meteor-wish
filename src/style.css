@@ -272,7 +272,7 @@ html, body {
   position: absolute;
   transform: translate(-50%, -50%);
   width: max-content;
-  max-width: min(680px, 46vw);
+  max-width: min(760px, calc(100vw - 32px));
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -286,9 +286,9 @@ html, body {
   overflow: visible;
   opacity: 0;
   transition:
-    opacity 0.55s ease,
-    top 3.2s cubic-bezier(0.22, 0.72, 0.28, 1),
-    left 3.2s cubic-bezier(0.22, 0.72, 0.28, 1);
+    opacity 0.58s ease,
+    top 1.5s cubic-bezier(0.22, 0.72, 0.28, 1),
+    left 1.5s cubic-bezier(0.22, 0.72, 0.28, 1);
 }
 .wish-strip.warm {
   color: #fff0d4;

@@ -90,7 +90,12 @@
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var rafId = 0;
   var lastTs = 0;
-  var wishState = { wishes: [], loaded: false, error: null, submitting: false, dialogOpen: false, cardOpen: false, recent: [], active: [], cursor: 0, slotCursor: 0, timer: null, started: false };
+  var wishState = { wishes: [], loaded: false, error: null, submitting: false, dialogOpen: false, cardOpen: false, recent: [], active: [], batchCursor: 0, timers: { rise: [], hold: null, fade: null, next: null }, started: false };
+  var WISH_HOLD_MS = 10000;
+  var WISH_FADE_MS = 580;
+  var WISH_NEXT_GAP_MS = 350;
+  var WISH_STAGGER_MS = 350;
+  var WISH_RISE_MS = 1500;
 
   function activeLines() {
     return FIXED_LINES;
@@ -806,7 +811,8 @@
         wishes: { count: wishState.wishes.length, loaded: wishState.loaded, error: wishState.error ? true : false }
       };
     },
-    refreshWishes: refreshWishes
+    refreshWishes: refreshWishes,
+    wishState: wishState
   };
 
   /* ============================================================
@@ -913,22 +919,14 @@
   }
 
   function blockedRects() {
-    var selectors = ["#title", "#finale", "#controls", "#wish-dock"];
+    var selectors = ["#finale", "#controls", "#wish-dock"];
     var pad = isPortrait ? 14 : 28;
-    var rects = selectors.map(function (sel) {
+    return selectors.map(function (sel) {
       var el = document.getElementById(sel.slice(1));
       if (!el) return null;
       var r = el.getBoundingClientRect();
       return { left: r.left - pad, right: r.right + pad, top: r.top - pad, bottom: r.bottom + pad };
     }).filter(Boolean);
-    var lines = document.getElementById("lines");
-    if (lines) {
-      Array.prototype.forEach.call(lines.children, function (li) {
-        var r = li.getBoundingClientRect();
-        rects.push({ left: r.left - pad, right: r.right + pad, top: r.top - pad, bottom: r.bottom + pad });
-      });
-    }
-    return rects;
   }
 
   function rectsOverlap(a, b, gap) {
@@ -936,62 +934,71 @@
     return !(a.right + gap <= b.left || b.right + gap <= a.left || a.bottom + gap <= b.top || b.bottom + gap <= a.top);
   }
 
-  function stripPoolSize() { return isPortrait ? 3 : 7; }
-
-  function wishSlots() {
-    var xs, ys;
-    if (isPortrait) {
-      var lines = document.getElementById("lines");
-      var finale = document.getElementById("finale");
-      var last = lines && lines.children.length ? lines.children[lines.children.length - 1] : null;
-      var top = last ? last.getBoundingClientRect().bottom + 44 : H * 0.42;
-      var finish = finale ? finale.getBoundingClientRect().top - 22 : bottomSafeY();
-      ys = [top, (top + finish) / 2, finish - 48].filter(function (y) { return y > 80 && y < finish; });
-      xs = [0.5];
-    } else {
-      xs = [0.62, 0.82];
-      ys = [0.20, 0.32, 0.44, 0.56, 0.68, 0.78].map(function (f) { return f * H; }).filter(function (y) { return y > 80 && y < bottomSafeY(); });
-    }
-    var slots = [];
-    ys.forEach(function (y) { xs.forEach(function (fx) { slots.push({ x: fx * W, y: y }); }); });
-    return slots;
-  }
+  function batchCapacity() { return isPortrait ? 8 : 12; }
 
   function centerRect(anchor, width, height) {
     return { left: anchor.x - width / 2, right: anchor.x + width / 2, top: anchor.y - height / 2, bottom: anchor.y + height / 2 };
   }
 
-  function safeAnchor(slotIndex, width, height) {
-    var slots = wishSlots();
-    var occupied = wishState.active.map(function (r) { return r.anchorRect; });
-    var blocked = blockedRects();
-    var stripGap = isPortrait ? 12 : 18;
-    for (var k = 0; k < slots.length; k++) {
-      var candidate = slots[k];
-      var r = centerRect(candidate, width, height);
-      var inViewport = r.left >= 16 && r.right <= W - 16 && r.top >= 8 && r.bottom <= H - 8;
-      var safeFromCopy = blocked.every(function (b) { return b && !rectsOverlap(r, b, 2); });
-      var safeFromStrips = occupied.every(function (b) { return b && !rectsOverlap(r, b, stripGap); });
-      if (inViewport && safeFromCopy && safeFromStrips) return candidate;
+  function stripGap() { return isPortrait ? 9 : 11; }
+
+  function candidateAnchors(width, height) {
+    var top = 90;
+    var bottom = H - (isPortrait ? 150 : 120);
+    var xs, ys;
+    if (isPortrait) {
+      xs = [0.31, 0.69];
+      ys = [0.14, 0.25, 0.36, 0.47, 0.58, 0.69, 0.80];
+    } else {
+      xs = [0.15, 0.3, 0.45, 0.6, 0.75, 0.85];
+      ys = [0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.86];
     }
-    if (!isPortrait) {
-      var gridYs = [0.2, 0.32, 0.44, 0.56, 0.68, 0.78].map(function (f) { return f * H; }).filter(function (y) { return y > 80 && y < bottomSafeY(); });
-      var gridXs = [0.58, 0.62, 0.66, 0.7, 0.74, 0.78, 0.82, 0.86, 0.9];
-      for (var yi = 0; yi < gridYs.length; yi++) {
-        for (var xi = 0; xi < gridXs.length; xi++) {
-          var alt = { x: gridXs[xi] * W, y: gridYs[yi] };
-          var ar = centerRect(alt, width, height);
-          var aView = ar.left >= 16 && ar.right <= W - 16 && ar.top >= 8 && ar.bottom <= H - 8;
-          var aCopy = blocked.every(function (b) { return b && !rectsOverlap(ar, b, 2); });
-          var aStrip = occupied.every(function (b) { return b && !rectsOverlap(ar, b, stripGap); });
-          if (aView && aCopy && aStrip) return alt;
+    var out = [];
+    ys.forEach(function (fy) {
+      xs.forEach(function (fx) {
+        var x = Math.max(16 + width / 2, Math.min(W - 16 - width / 2, fx * W));
+        var y = Math.max(top + height / 2, Math.min(bottom - height / 2, fy * H));
+        out.push({ x: x, y: y });
+      });
+    });
+    for (var i = out.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = out[i]; out[i] = out[j]; out[j] = tmp;
+    }
+    return out;
+  }
+
+  function findAnchor(width, height, occupied) {
+    var blocked = blockedRects();
+    var gap = stripGap();
+    var candidates = candidateAnchors(width, height);
+    for (var relax = 0; relax < 2; relax++) {
+      var useGap = relax === 0 ? gap : 0;
+      var best = null;
+      var bestScore = -1;
+      for (var k = 0; k < candidates.length; k++) {
+        var anchor = candidates[k];
+        var r = centerRect(anchor, width, height);
+        var inViewport = r.left >= 16 && r.right <= W - 16 && r.top >= 8 && r.bottom <= H - 8;
+        var safeBlocked = blocked.every(function (b) { return b && !rectsOverlap(r, b, 2); });
+        var safeStrips = occupied.every(function (b) { return b && !rectsOverlap(r, b, useGap); });
+        if (!(inViewport && safeBlocked && safeStrips)) continue;
+        var score = occupied.length ? Infinity : 0;
+        for (var o = 0; o < occupied.length; o++) {
+          var ox = (occupied[o].left + occupied[o].right) / 2;
+          var oy = (occupied[o].top + occupied[o].bottom) / 2;
+          var dx = anchor.x - ox;
+          var dy = anchor.y - oy;
+          score = Math.min(score, Math.sqrt(dx * dx + dy * dy));
         }
+        if (score > bestScore) { bestScore = score; best = anchor; }
       }
+      if (best) return best;
     }
     return null;
   }
 
-  function bottomSafeY() { return H - (isPortrait ? 118 : 108); }
+  function bottomSafeY() { return H - (isPortrait ? 150 : 120); }
 
   function createStrip(wish, special) {
     var btn = document.createElement("button");
@@ -1013,87 +1020,103 @@
     return btn;
   }
 
-  function spawnStrip(wish, special, slotOverride) {
-    var active = wishState.active;
+  function placeStrip(wish, special, occupied) {
     var el = createStrip(wish, special);
-    el.style.left = (special ? W * 0.5 : W / 2) + "px";
+    el.style.left = W / 2 + "px";
     el.style.top = (H + 90) + "px";
     wishLayer.appendChild(el);
     var box = el.getBoundingClientRect();
     var width = box.width || (isPortrait ? 260 : 360);
     var height = box.height || 48;
-    var slotIndex = slotOverride != null ? slotOverride : wishState.slotCursor++;
-    var anchor = safeAnchor(slotIndex, width, height);
+    var anchor = findAnchor(width, height, occupied || wishState.active.map(function (r) { return r.anchorRect; }));
     if (!anchor) { el.remove(); return null; }
     var rec = {
-      wish: wish, el: el, anchor: anchor, special: special, slotIndex: slotIndex,
+      wish: wish, el: el, anchor: anchor, special: !!special,
       anchorRect: centerRect(anchor, width, height),
-      width: width, height: height,
-      floatTimer: null, fadeTimer: null
+      width: width, height: height, floatTimer: null
     };
-    active.push(rec);
-
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () {
-        el.style.left = anchor.x + "px";
-        el.style.top = anchor.y + "px";
-        el.classList.add("rise");
-      });
-    });
-
-    var riseMs = special ? 2900 : 3200;
-    rec.floatTimer = setTimeout(function () { el.classList.add("float"); }, riseMs);
-    if (!reducedMotion) {
-      var life = special ? 14000 : 12000;
-      rec.fadeTimer = setTimeout(function () { leaveStrip(rec); }, riseMs + life);
-    }
     return rec;
   }
 
-  function leaveStrip(rec) {
-    if (!rec || rec.el.dataset.leaving) return;
-    rec.el.dataset.leaving = "1";
-    rec.el.classList.add("leaving");
-    clearTimeout(rec.floatTimer);
-    clearTimeout(rec.fadeTimer);
-    setTimeout(function () {
-      wishState.active = wishState.active.filter(function (r) { return r !== rec; });
-      rec.el.remove();
-      scheduleNextStrip();
-    }, 500);
+  function batchWishes() {
+    var all = wishState.wishes;
+    var cap = batchCapacity();
+    if (!all.length) return [];
+    if (all.length <= cap) return all.slice();
+    var start = wishState.batchCursor % all.length;
+    var out = [];
+    for (var k = 0; k < cap; k++) out.push(all[(start + k) % all.length]);
+    wishState.batchCursor = (start + cap) % all.length;
+    return out;
   }
 
-  function scheduleNextStrip() {
-    clearTimeout(wishState.timer);
-    if (!wishLayer.classList.contains("active") || !wishState.wishes.length) return;
-    if (wishState.active.length >= Math.min(wishState.wishes.length, stripPoolSize())) return;
-    wishState.timer = setTimeout(spawnNextStrip, reducedMotion ? 0 : 1200);
+  function clearWishTimers() {
+    wishState.timers.rise.forEach(clearTimeout);
+    wishState.timers.rise = [];
+    clearTimeout(wishState.timers.hold);
+    clearTimeout(wishState.timers.fade);
+    clearTimeout(wishState.timers.next);
+    wishState.timers.hold = wishState.timers.fade = wishState.timers.next = null;
   }
 
-  function spawnNextStrip() {
-    if (!wishLayer.classList.contains("active")) return;
-    if (wishState.active.length >= Math.min(wishState.wishes.length, stripPoolSize())) return;
-    var wish = wishState.wishes[wishState.cursor % wishState.wishes.length];
-    if (wish && spawnStrip(wish, false)) wishState.cursor += 1;
-    scheduleNextStrip();
+  function renderBatch() {
+    clearWishTimers();
+    var old = wishState.active;
+    wishState.active = [];
+    old.forEach(function (rec) { rec.el.remove(); });
+
+    var wishes = batchWishes();
+    var occupied = [];
+    var recs = wishes.map(function (wish) {
+      var rec = placeStrip(wish, false, occupied);
+      if (rec) occupied.push(rec.anchorRect);
+      return rec;
+    }).filter(Boolean);
+    wishState.active = recs;
+
+    var stagger = reducedMotion || recs.length <= 1 ? 0 : Math.min(WISH_STAGGER_MS, WISH_STAGGER_MS / recs.length);
+    recs.forEach(function (rec, index) {
+      var timer = setTimeout(function () {
+        rec.el.style.left = rec.anchor.x + "px";
+        rec.el.style.top = rec.anchor.y + "px";
+        rec.el.classList.add("rise");
+        rec.floatTimer = setTimeout(function () { rec.el.classList.add("float"); }, WISH_RISE_MS);
+      }, reducedMotion ? 0 : index * stagger);
+      wishState.timers.rise.push(timer);
+    });
+
+    if (!reducedMotion && recs.length) {
+      wishState.timers.hold = setTimeout(leaveBatch, WISH_HOLD_MS + WISH_STAGGER_MS);
+    }
+  }
+
+  function leaveBatch() {
+    wishState.active.forEach(function (rec) {
+      clearTimeout(rec.floatTimer);
+      rec.el.classList.add("leaving");
+    });
+    wishState.timers.fade = setTimeout(function () {
+      wishState.active.forEach(function (rec) { rec.el.remove(); });
+      wishState.active = [];
+      wishState.timers.next = setTimeout(renderBatch, WISH_NEXT_GAP_MS);
+    }, WISH_FADE_MS);
   }
 
   function startWishPool() {
     wishState.started = true;
-    spawnNextStrip();
+    if (!wishState.active.length && wishState.wishes.length) renderBatch();
   }
 
   function stopWishPool() {
-    clearTimeout(wishState.timer);
-    wishState.timer = null;
+    clearWishTimers();
     wishState.started = false;
   }
 
   function clearWishStrips() {
+    clearWishTimers();
     wishState.active.forEach(function (rec) { rec.el.remove(); });
     wishState.active = [];
-    wishState.cursor = 0;
-    wishState.slotCursor = 0;
+    wishState.batchCursor = 0;
   }
 
   function renderWishStrips() {
@@ -1102,17 +1125,17 @@
       if (!ids.has(rec.wish.id)) rec.el.remove();
     });
     wishState.active = wishState.active.filter(function (rec) { return ids.has(rec.wish.id); });
-    wishState.cursor = 0;
-    if (wishLayer.classList.contains("active")) startWishPool();
-    else scheduleNextStrip();
+    if (wishLayer.classList.contains("active")) renderBatch();
   }
 
   function relayoutWishStrips() {
+    var occupied = [];
     wishState.active.forEach(function (rec) {
-      var anchor = safeAnchor(rec.slotIndex, rec.width, rec.height);
+      var anchor = findAnchor(rec.width, rec.height, occupied);
       if (!anchor) return;
       rec.anchor = anchor;
       rec.anchorRect = centerRect(anchor, rec.width, rec.height);
+      occupied.push(rec.anchorRect);
       rec.el.style.left = anchor.x + "px";
       rec.el.style.top = anchor.y + "px";
     });
@@ -1131,24 +1154,35 @@
     }, 2500);
   }
 
+  function removeActiveRec(rec) {
+    if (!rec) return;
+    clearTimeout(rec.floatTimer);
+    wishState.active = wishState.active.filter(function (r) { return r !== rec; });
+    rec.el.remove();
+  }
+
   function onWishSaved(wish) {
     var old = wishState.active.find(function (r) { return r.wish.id === wish.id; });
-    if (old) leaveStrip(old);
-    // 新条从下方中央升起；优先替换最靠下的一条，避免上升途中穿过其它文字条
-    var ordered = wishState.active.slice().sort(function (a, b) { return b.anchor.y - a.anchor.y; });
-    var replaced = ordered[0];
-    if (replaced) {
-      replaced.el.remove();
-      wishState.active = wishState.active.filter(function (r) { return r !== replaced; });
-    }
-    var rec = spawnStrip(wish, true, replaced ? replaced.slotIndex : 0);
+    removeActiveRec(old);
+
+    var occupied = wishState.active.map(function (r) { return r.anchorRect; });
+    var rec = placeStrip(wish, true, occupied);
     if (!rec) {
-      var next = wishState.active.slice().sort(function (a, b) { return b.anchor.y - a.anchor.y; })[0];
-      if (next) {
-        next.el.remove();
-        wishState.active = wishState.active.filter(function (r) { return r !== next; });
-        spawnStrip(wish, true, next.slotIndex);
-      }
+      var ordered = wishState.active.slice().sort(function (a, b) { return b.anchor.y - a.anchor.y; });
+      var replaced = ordered.find(function (r) { return !r.special; }) || ordered[0];
+      removeActiveRec(replaced);
+      occupied = wishState.active.map(function (r) { return r.anchorRect; });
+      rec = placeStrip(wish, true, occupied);
+    }
+    if (rec) {
+      wishState.active.push(rec);
+      var timer = setTimeout(function () {
+        rec.el.style.left = rec.anchor.x + "px";
+        rec.el.style.top = rec.anchor.y + "px";
+        rec.el.classList.add("rise");
+        rec.floatTimer = setTimeout(function () { rec.el.classList.add("float"); }, WISH_RISE_MS);
+      }, reducedMotion ? 0 : 120);
+      wishState.timers.rise.push(timer);
     }
     showWishToast();
     updateWishDock();

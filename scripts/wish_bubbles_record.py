@@ -18,6 +18,8 @@ for old in FRAME_DIR.glob("*.jpg"):
 
 BASE = "http://127.0.0.1:8123/index.html"
 API_URL = "https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18"
+OG_URL = "https://aaaa5458.github.io/meteor-wish/assets/og.jpg"
+OG_PATH = ROOT / "assets" / "og.jpg"
 FPS = 10
 DURATION = 20.0
 FRAME_COUNT = int(round(DURATION * FPS))
@@ -59,12 +61,15 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/local/bin/chromium", args=["--no-sandbox"])
     page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
     page.route(API_URL, make_route())
+    page.route(OG_URL, lambda r: r.fulfill(status=200, content_type="image/jpeg", body=OG_PATH.read_bytes()))
     errors = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
 
     page.goto(BASE + "?t=30.0")
-    page.wait_for_function("document.querySelectorAll('.wish-strip:not(.special)').length >= 7", timeout=10000)
+    page.wait_for_function("document.querySelectorAll('.wish-strip:not(.special)').length >= 10", timeout=10000)
+    page.wait_for_function("""() => [...document.querySelectorAll('.wish-strip:not(.special)')].every(e =>
+        e.classList.contains('rise') && getComputedStyle(e).opacity === '1')""", timeout=10000)
 
     for i in range(FRAME_COUNT):
         if i == 40:
@@ -94,6 +99,7 @@ with sync_playwright() as p:
 
     report["strip_count_final"] = page.locator(".wish-strip").count()
     report["special_bubble_final"] = page.locator(".wish-strip.special").count()
+    report["special_strip_final"] = page.locator(".wish-strip.special").count()
     report["toast_visible_final"] = page.locator("#wish-toast").is_visible()
     report["post_submit"] = post_submit
     report["console_errors"] = errors

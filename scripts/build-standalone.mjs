@@ -85,5 +85,13 @@ fs.mkdirSync(distDir, { recursive: true });
 const out = path.join(distDir, "index.html");
 fs.writeFileSync(out, html, "utf8");
 
+// 分享封面不内联，作为静态资源随 dist 一起发布（og:image 使用绝对 HTTPS 地址）
+const ogSrc = path.join(root, "assets", "og.jpg");
+if (fs.existsSync(ogSrc)) {
+  const ogDir = path.join(distDir, "assets");
+  fs.mkdirSync(ogDir, { recursive: true });
+  fs.copyFileSync(ogSrc, path.join(ogDir, "og.jpg"));
+}
+
 const kb = (fs.statSync(out).size / 1024).toFixed(1);
 console.log("built:", out, "(" + kb + " KB)");

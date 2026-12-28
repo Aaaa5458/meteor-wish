@@ -48,6 +48,7 @@ with sync_playwright() as p:
         page.on("requestfailed", lambda r, f=failed: f.append(r.url))
         page.add_init_script(FRAME_HOOK)
         page.route(API_URL, mock_wishes)
+        page.route("**/og.jpg", lambda r: r.fulfill(status=200, content_type="image/png", body=b""))
 
         visible_counts = {}
         total_counts = {}

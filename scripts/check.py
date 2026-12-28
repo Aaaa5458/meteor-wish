@@ -11,6 +11,8 @@ import re
 ROOT = pathlib.Path("/home/user/Doubao/chats/38456418886368002/meteor-wish")
 BASE = "http://127.0.0.1:8123/index.html"
 API_URL = "https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18"
+OG_URL = "https://aaaa5458.github.io/meteor-wish/assets/og.jpg"
+OG_PATH = ROOT / "assets" / "og.jpg"
 FIXED_LINES = [
     "愿你眼里常有星河，心中永有热爱，",
     "愿所有奔赴都有回响，",
@@ -61,6 +63,10 @@ def make_mock_route(browser_scope, fail_put=False):
     return handler
 
 
+def install_og_route(page):
+    page.route(OG_URL, lambda r: r.fulfill(status=200, content_type="image/jpeg", body=OG_PATH.read_bytes()))
+
+
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/local/bin/chromium", args=["--no-sandbox"])
 
@@ -71,6 +77,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.on("requestfailed", lambda r: failed_urls.append(r.url))
     pg.route(API_URL, make_mock_route(scope))
+    install_og_route(pg)
     pg.goto(BASE)
     pg.evaluate("localStorage.setItem('meteor-wish-template-v1', JSON.stringify('short'))")
     pg.evaluate("localStorage.setItem('meteor-wish-lines-v1', JSON.stringify(['旧句子']))")
@@ -94,6 +101,17 @@ with sync_playwright() as p:
 
     body_text = pg.evaluate("document.body.innerText")
     source = pg.content()
+    # 微信分享卡片：短标题、绝对 HTTPS 封面、body 真实 JPG 回退节点
+    assert "<title>元旦祝福语</title>" in source
+    assert '<meta property="og:title" content="元旦祝福语">' in source
+    assert '<meta property="og:image" content="https://aaaa5458.github.io/meteor-wish/assets/og.jpg">' in source
+    assert '<meta property="og:image:secure_url" content="https://aaaa5458.github.io/meteor-wish/assets/og.jpg">' in source
+    assert '<meta name="twitter:image" content="https://aaaa5458.github.io/meteor-wish/assets/og.jpg">' in source
+    assert '<link rel="image_src" href="https://aaaa5458.github.io/meteor-wish/assets/og.jpg">' in source
+    assert '<meta itemprop="image" content="https://aaaa5458.github.io/meteor-wish/assets/og.jpg">' in source
+    assert pg.locator("#wx-share-cover img").count() == 1
+    pg.wait_for_function("document.querySelector('#wx-share-cover img').complete && document.querySelector('#wx-share-cover img').naturalWidth >= 300")
+    assert pg.locator("#wx-share-cover img").evaluate("e => getComputedStyle(e).display") != "none"
     for ph in SHORT_PHRASES:
         assert ph not in body_text, "rendered short phrase: " + ph
         assert ph not in source, "source short phrase: " + ph
@@ -116,12 +134,12 @@ with sync_playwright() as p:
         assert box["height"] >= 44 and box["width"] >= 80
         fs = float(strip.locator(".strip-text").evaluate("e => getComputedStyle(e).fontSize").replace("px", ""))
         assert 16 <= fs <= 22
-    assert pg.locator("img").count() == 0
+    assert pg.locator(".wish-strip img").count() == 0
     pg.locator(".wish-strip:not(.special)").nth(1).click()
     pg.wait_for_timeout(150)
     assert pg.evaluate("document.querySelector('#wish-card-name').textContent") == XSS_NAME
     assert pg.evaluate("document.querySelector('#wish-card-message').textContent") == XSS_MSG
-    assert pg.locator("img").count() == 0
+    assert pg.locator(".wish-card img, .wish-strip img").count() == 0
     pg.keyboard.press("Escape")
     pg.wait_for_timeout(100)
     assert pg.evaluate("window.__meteor.state().t") > 19
@@ -165,6 +183,7 @@ with sync_playwright() as p:
     fp.on("pageerror", lambda e: errors.append(str(e)))
     fp.on("requestfailed", lambda r: failed_urls.append(r.url))
     fp.route(API_URL, make_mock_route(fail_scope, fail_put=True))
+    install_og_route(fp)
     fp.goto(BASE)
     fp.wait_for_timeout(300)
     fp.evaluate("window.__meteor.seek(29.5)")
@@ -187,6 +206,7 @@ with sync_playwright() as p:
     op.on("pageerror", lambda e: errors.append(str(e)))
     op.on("requestfailed", lambda r: failed_urls.append(r.url))
     op.route(API_URL, make_mock_route(ok_scope))
+    install_og_route(op)
     op.goto(BASE)
     op.wait_for_timeout(300)
     op.evaluate("window.__meteor.seek(29.5)")
@@ -216,7 +236,8 @@ dist = ROOT / "dist" / "index.html"
 if dist.exists():
     html = dist.read_text(encoding="utf-8")
     urls = re.findall(r"https?://[^\s\"'<>)]+", html)
-    bad = [u for u in urls if not u.startswith("https://api.restful-api.dev/objects/")]
+    allowed = ("https://api.restful-api.dev/objects/", "https://aaaa5458.github.io/meteor-wish/")
+    bad = [u for u in urls if not u.startswith(allowed)]
     assert not bad, "non-whitelisted URL: " + ", ".join(bad[:5])
     for word in FORBIDDEN_WORDS:
         assert word not in html, "forbidden word: " + word
