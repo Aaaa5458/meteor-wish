@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # 完整源码 + 二进制素材包（背景图、字体子集、OG 图、图标）；仅当仓库缺少源文件/素材时下载一次
-  SOURCE_BUNDLE_URL: "https://aka.doubaocdn.com/s/Ki7KBH5SVr"
+  SOURCE_BUNDLE_URL: "https://aka.doubaocdn.com/s/YeMyxUgBGN"
 
 jobs:
   build:
@@ -45,13 +45,13 @@ jobs:
       - name: Fetch source and asset bundle (first run)
         run: |
           set -euo pipefail
-          if [ ! -f .bundle-v4 ]; then
-            echo "Bundle marker .bundle-v4 missing: downloading v4 source/assets bundle..."
+          if [ ! -f .bundle-v5 ]; then
+            echo "Bundle marker .bundle-v5 missing: downloading v5 source/assets bundle..."
             curl -fsSL --retry 5 --retry-delay 4 --retry-all-errors -o /tmp/mw-source.zip "$SOURCE_BUNDLE_URL"
             unzip -oq /tmp/mw-source.zip -d .
-            touch .bundle-v4
+            touch .bundle-v5
           else
-            echo "v4 sources and assets already present."
+            echo "v5 sources and assets already present."
           fi
           test -f README.md
           test -f index.html
@@ -79,7 +79,11 @@ jobs:
           grep -q '我向流星许愿' dist/index.html
           grep -q '元旦快乐' dist/index.html
           if grep -qE '豆包|Doubao|AI生成|由AI' dist/index.html; then echo "dist/index.html contains forbidden text" >&2; exit 1; fi
-          if grep -qE 'https?://' dist/index.html; then echo "dist/index.html should be self-contained (no external URLs)" >&2; exit 1; fi
+          if grep -qE '愿新岁有光|btn-template|wish-form-old' dist/index.html; then echo "dist/index.html contains removed template copy/controls" >&2; exit 1; fi
+          urls=$(grep -oE 'https?://[^"<>[:space:])]+' dist/index.html | sort -u || true)
+          bad=$(printf '%s\n' "$urls" | grep -v '^https://api\.restful-api\.dev/objects/' || true)
+          if [ -n "$bad" ]; then echo "dist/index.html contains non-whitelisted external URLs: $bad" >&2; exit 1; fi
+          echo "external URL whitelist ok: $urls"
           ls -la dist
 
       - name: Commit site sources and assets back to main
@@ -88,13 +92,13 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          touch .nojekyll .bundle-v4
+          touch .nojekyll .bundle-v5
           git add -A
           if git diff --cached --quiet; then
             echo "Nothing new to commit."
             exit 0
           fi
-          git commit -m "feat: dense meteors, single video copy, rebuild site [skip ci]"
+          git commit -m "feat: add shared wish star sea, rebuild site [skip ci]"
           git pull --rebase origin main || true
           git push origin HEAD:main
 
