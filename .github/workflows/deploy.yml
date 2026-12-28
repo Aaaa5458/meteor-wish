@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # 完整源码 + 二进制素材包（背景图、字体子集、OG 图、图标）；仅当仓库缺少源文件/素材时下载一次
-  SOURCE_BUNDLE_URL: "https://aka.doubaocdn.com/s/yPMRqpZmxH"
+  SOURCE_BUNDLE_URL: "https://aka.doubaocdn.com/s/gYEQ2DfLjX"
 
 jobs:
   build:
@@ -45,13 +45,13 @@ jobs:
       - name: Fetch source and asset bundle (first run)
         run: |
           set -euo pipefail
-          if [ ! -f .bundle-v6 ]; then
-            echo "Bundle marker .bundle-v6 missing: downloading v6 source/assets bundle..."
+          if [ ! -f .bundle-v7 ]; then
+            echo "Bundle marker .bundle-v7 missing: downloading v7 source/assets bundle..."
             curl -fsSL --retry 5 --retry-delay 4 --retry-all-errors -o /tmp/mw-source.zip "$SOURCE_BUNDLE_URL"
             unzip -oq /tmp/mw-source.zip -d .
-            touch .bundle-v6
+            touch .bundle-v7
           else
-            echo "v6 sources and assets already present."
+            echo "v7 sources and assets already present."
           fi
           test -f README.md
           test -f index.html
@@ -92,7 +92,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          touch .nojekyll .bundle-v6
+          touch .nojekyll .bundle-v7
           git add -A
           if git diff --cached --quiet; then
             echo "Nothing new to commit."
