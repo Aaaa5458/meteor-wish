@@ -1,0 +1,81 @@
+{
+  "project": "流星寄语 · 元旦快乐",
+  "font": {
+    "selected": "Ma Shan Zheng (马善政)",
+    "license": "SIL Open Font License 1.1 (OFL 1.1)",
+    "source_ttf": "artifacts/font-candidates/MaShanZheng.ttf",
+    "candidates": [
+      "Ma Shan Zheng 马善政",
+      "Zhi Mang Xing 志莽行书",
+      "Long Cang 龙藏",
+      "Liu Jian Mao Cao 刘建毛草"
+    ],
+    "note": "源字体本身不含 U+00B7 间隔号 ·；该标点不在固定文案与界面用字内，子集未保留。",
+    "subset_required_missing": [],
+    "subset_required_coverage": "183/183"
+  },
+  "assets": [
+    {
+      "path": "assets/bg-desktop.webp",
+      "width": 2560,
+      "height": 1440,
+      "bytes": 417496,
+      "source": "image_edit 参考 t_6.0.jpg 银河星空，移除流星轨迹/光条/文字/水印；候选 cand1 选用，cand2 淘汰（星云层次偏暗、亮核较弱）",
+      "kind": "generated"
+    },
+    {
+      "path": "assets/bg-mobile.webp",
+      "width": 1080,
+      "height": 1920,
+      "bytes": 219652,
+      "source": "image_edit 沿用桌面图同一银河风格生成 9:16 竖版，星云主体居中偏上，上下由深蓝夜色与星点填满",
+      "kind": "generated"
+    },
+    {
+      "path": "assets/og.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 178950,
+      "source": "桌面背景 cover 裁切 + Ma Shan Zheng 书法字「我向流星许愿，」「元旦快乐！」，深蓝底白字微光，居中构图",
+      "kind": "composed"
+    },
+    {
+      "path": "assets/favicon-64.png",
+      "width": 64,
+      "height": 64,
+      "bytes": 959,
+      "source": "PIL 绘制：深蓝圆底 + 细环刻度（呼应圆窗）+ 斜向流星星芒，64×64",
+      "kind": "composed"
+    },
+    {
+      "path": "assets/apple-touch-icon.png",
+      "width": 180,
+      "height": 180,
+      "bytes": 2425,
+      "source": "同上图标 180×180",
+      "kind": "composed"
+    },
+    {
+      "path": "assets/icon-512.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 7816,
+      "source": "同上图标 512×512",
+      "kind": "composed"
+    },
+    {
+      "path": "assets/font-brush.woff2",
+      "bytes": 48184,
+      "glyphs": 183,
+      "note": "离线子集：固定文案逐字 + 界面用字 + 数字 0-9 + 常用中英文标点",
+      "source": "Ma Shan Zheng OFL, pyftsubset woff2"
+    },
+    {
+      "path": "assets/font-brush-full.woff2",
+      "bytes": 2140860,
+      "glyphs": 4705,
+      "note": "较全子集：常用简体字表(4844) + 文案字符 + 标点；按需使用，不进离线单文件",
+      "source": "Ma Shan Zheng OFL, pyftsubset woff2"
+    }
+  ]
+}

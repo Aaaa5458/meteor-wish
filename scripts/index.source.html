@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <title>流星寄语 · 元旦快乐</title>
+  <meta name="description" content="我向流星许愿，愿新岁有光，岁岁安然，万事如愿，元旦快乐。">
+  <meta name="theme-color" content="#060a20">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="流星寄语 · 元旦快乐">
+  <meta property="og:description" content="我向流星许愿，愿新岁有光，岁岁安然，万事如愿，元旦快乐。">
+  <meta property="og:image" content="assets/og.jpg">
+  <meta property="og:locale" content="zh_CN">
+
+  <!-- Icons (assets 由素材代理产出；缺失时浏览器静默忽略) -->
+  <link rel="icon" type="image/png" href="assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="data:application/json,{\"name\":\"流星寄语\",\"short_name\":\"流星寄语\",\"icons\":[{\"src\":\"assets/icon-512.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}]}">
+
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <!-- 背景层：银河图（cover），解码前由 CSS 深蓝渐变占位 -->
+  <div id="bg" aria-hidden="true"></div>
+
+  <!-- 光窗层：圆形光圈 + 窗内银河（与背景同图，放大 2.2×），扩张阶段由 canvas 之外的 DOM 层承载 -->
+  <div id="portal" aria-hidden="true">
+    <div id="portal-inner"></div>
+    <canvas id="portal-ring"></canvas>
+  </div>
+
+  <!-- 主 canvas：流星雨、笔尖星屑、爆闪、结尾粒子文字 -->
+  <canvas id="stage"></canvas>
+
+  <!-- 文字层 -->
+  <main id="copy">
+    <h1 id="title">我向流星许愿，</h1>
+    <ul id="lines" aria-label="心愿寄语"></ul>
+    <div id="finale" aria-hidden="true">元旦快乐！</div>
+  </main>
+
+  <!-- 低调控件 -->
+  <div id="controls">
+    <button id="btn-wish" class="ctl" type="button" title="写下我的心愿">✎ <span class="ctl-label">写下我的心愿</span></button>
+    <button id="btn-audio" class="ctl" type="button" title="环境音">♪ <span class="ctl-label">环境音</span></button>
+    <button id="btn-replay" class="ctl" type="button" title="重播">↻ <span class="ctl-label">重播</span></button>
+  </div>
+
+  <!-- 心愿编辑弹窗 -->
+  <dialog id="wish-dialog" aria-label="写下我的心愿">
+    <form id="wish-form" method="dialog">
+      <h2>写下我的心愿</h2>
+      <p class="hint">最多 5 行，每行不超过 18 字。留空则使用默认寄语。</p>
+      <div id="wish-rows"></div>
+      <div class="dlg-actions">
+        <button type="button" id="wish-cancel" class="dlg-btn">取消</button>
+        <button type="submit" id="wish-save" class="dlg-btn primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="src/app.js"></script>
+</body>
+</html>
