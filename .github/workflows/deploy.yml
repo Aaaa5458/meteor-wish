@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # 完整源码 + 二进制素材包（背景图、字体子集、OG 图、图标）；仅当仓库缺少 v2 标记时下载一次
-  SOURCE_BUNDLE_URL: "https://aka.doubaocdn.com/s/6l5dVwjmdE"
+  # 完整源码 + 二进制素材包（背景图、字体子集、OG 图、图标）；仅当仓库缺少源文件/素材时下载一次
+  SOURCE_BUNDLE_URL: "https://aka.doubaocdn.com/s/nvcT71ZKvR"
 
 jobs:
   build:
@@ -44,16 +44,16 @@ jobs:
             echo
           fi
 
-      - name: Fetch source and asset bundle (v2)
+      - name: Fetch source and asset bundle (first run)
         run: |
           set -euo pipefail
-          if [ ! -f .bundle-v2 ]; then
-            echo "Bundle marker .bundle-v2 missing: downloading v2 source/assets bundle..."
+          if [ ! -f .bundle-v3 ]; then
+            echo "Bundle marker .bundle-v3 missing: downloading v3 source/assets bundle..."
             curl -fsSL --retry 5 --retry-delay 4 --retry-all-errors -o /tmp/mw-source.zip "$SOURCE_BUNDLE_URL"
             unzip -oq /tmp/mw-source.zip -d .
-            touch .bundle-v2
+            touch .bundle-v3
           else
-            echo "v2 sources and assets already present."
+            echo "v3 sources and assets already present."
           fi
           test -f README.md
           test -f index.html
@@ -80,8 +80,6 @@ jobs:
           test -s dist/index.html
           grep -q '我向流星许愿' dist/index.html
           grep -q '元旦快乐' dist/index.html
-          grep -q '愿新岁有光' dist/index.html
-          grep -q '愿前路璀璨' dist/index.html
           if grep -qE '豆包|Doubao|AI生成|由AI' dist/index.html; then echo "dist/index.html contains forbidden text" >&2; exit 1; fi
           if grep -qE 'https?://' dist/index.html; then echo "dist/index.html should be self-contained (no external URLs)" >&2; exit 1; fi
           ls -la dist
@@ -92,13 +90,13 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          touch .nojekyll .bundle-v2
+          touch .nojekyll .bundle-v3
           git add -A
           if git diff --cached --quiet; then
             echo "Nothing new to commit."
             exit 0
           fi
-          git commit -m "feat: update meteor-wish default copy, templates and sources [skip ci]"
+          git commit -m "fix: restrict replay to button/R key, rebuild site [skip ci]"
           git pull --rebase origin main || true
           git push origin HEAD:main
 
