@@ -271,7 +271,8 @@ html, body {
 .wish-strip {
   position: absolute;
   transform: translate(-50%, -50%);
-  max-width: min(760px, calc(100vw - 32px));
+  width: max-content;
+  max-width: min(680px, 46vw);
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -527,8 +528,9 @@ html, body {
   #wish-dock .wish-count { font-size: 12px; }
   .wish-entry { min-height: 40px; }
   .wish-entry .ctl-label { display: inline; font-size: 12px; }
-  .wish-strip { max-width: calc(100vw - 32px); }
+  .wish-strip { max-width: calc(100vw - 32px); padding: 5px 6px; }
   .strip-text { font-size: clamp(14px, 3.6vw, 17px); }
+  .wish-strip.long .strip-text { letter-spacing: -0.02em; }
   #wish-toast { bottom: 132px; }
 }
 

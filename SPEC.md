@@ -64,11 +64,11 @@
 - 名字 Unicode 字符 ≤12，祝福语 ≤50；trim 后纯空白报错；非法字段、超限或非字符串项读取时过滤。
 - 所有用户内容只能 `textContent` / `setAttribute` 写入，禁止 innerHTML 拼接；XSS 载荷不得生成元素。
 - 终帧 `t>=30.0` 显示 `#wish-dock`；`t>=28.0`（或 reduced-motion）文字条层 active。每条愿望渲染为 `.wish-strip` 横向发光完整文字条：轻薄半透明暖金 / 柔白光带 + 细下边线与微光晕；不是厚重卡片、圆角大块或尾光点。条内只显示祝福全文，不显示名字。
-- 条内文字为 `.strip-text`，使用 `textContent = wish.message`；禁止省略号、摘要截断或只显示片段。单行完整显示，超长最多优雅换两行；`white-space: normal`、`overflow-wrap: break-word`、`text-overflow: clip`。桌面字号 `clamp(16px, 1.35vw, 21px)`，手机 `clamp(14px, 3.6vw, 17px)`；条宽随文字自适应，桌面 `max-width: min(760px, 100vw - 32px)`，手机左右至少 16px 安全边距；条高约 40–52px，整条按钮为热区，手机最小高度 44px。
+- 条内文字为 `.strip-text`，使用 `textContent = wish.message`；禁止省略号、摘要截断或只显示片段。单行完整显示，超长最多优雅换两行；`white-space: normal`、`overflow-wrap: break-word`、`text-overflow: clip`。桌面字号 `clamp(16px, 1.35vw, 21px)`，手机 `clamp(14px, 3.6vw, 17px)`；条宽随文字自适应（`width: max-content`），桌面 `max-width: min(680px, 46vw)`，手机 `max-width: calc(100vw - 32px)`、内边距 5px 6px；左右至少 16px 安全边距；祝福超过 36 字加 `.long` 收紧字距 `-0.02em`，保证 50 字最长祝福在 390×844 手机也最多两行。条高单行约 44–52px、双行约 46–66px；整条按钮为热区，手机最小高度 44px。
 - 文字条由 JS 调度池轮播：桌面同屏最多 7 条、手机最多 3 条；约每 1.2s 从底部冒出，生命周期约 12–14s（升起 → 锚点轻微漂浮 → 向上淡出），淡出后回到愿望队列再次轮播，所有愿望都会轮到。
-- 锚点使用固定安全槽位表，并按真实 `getBoundingClientRect()` 记录 `anchorRect`；候选槽位与 `#title`、每个 `#lines li`、`#finale`、`#controls`、`#wish-dock` 做矩形重叠校验。同时存在的条之间也不得重叠；运动路径可经过文字后方，但落位锚点不得遮挡标题、五句正文、片尾或控件。resize 后按原槽位重新落位。
+- 锚点使用安全槽位表：桌面先试固定 `0.62W / 0.82W` 两列，超长条再在 `0.58W–0.90W` 按 0.04W 步进扫描安全列；手机按正文底边到片尾顶边排 3 行。按真实 `getBoundingClientRect()` 记录 `anchorRect`，并做视口内（左右 ≥16px）以及与 `#title`、每个 `#lines li`、`#finale`、`#controls`、`#wish-dock` 的矩形重叠校验；无安全槽位时 `safeAnchor` 返回 null，不强行越界生成。同时存在的条之间也不得重叠；运动路径可经过文字后方，但落位锚点不得遮挡标题、五句正文、片尾或控件。resize 后按原槽位重新落位。
 - 文字条按钮热区满足整条点击；详情卡关闭按钮热区 ≥36px。所有用户内容只走 `textContent` / `setAttribute`，不拼接 HTML；XSS 载荷不得生成元素。
-- 成功提交后不 reload；成功态短暂展示约 700ms 后自动收起弹窗，以免模态层遮挡底部中央升起的新条。新提交条从屏幕底部中央升起，带约 2.8s 高亮光晕呼吸与轻微上升；为避免与普通条同槽重叠，它复用一条最早普通条的安全槽位，随后汇入星海。同时显示 `role=status` / `aria-live=polite` 的 toast「已点亮你的愿望星」，约 2.5s 自动消失。
+- 成功提交后不 reload；成功态短暂展示约 700ms 后自动收起弹窗，以免模态层遮挡底部中央升起的新条。新提交条从屏幕底部中央升起，带约 2.8s 高亮光晕呼吸与轻微上升；为避免与普通条同槽重叠，它优先移除当前最靠下的普通文字条并复用其槽位（失败则再移除下一条重试），从底部就近升起、不横穿已有文字条，随后汇入星海。同时显示 `role=status` / `aria-live=polite` 的 toast「已点亮你的愿望星」，约 2.5s 自动消失。
 - 详情卡显示完整名字、完整祝福语、日期；弹窗 / 详情卡打开期间 R 键不重播；Esc 先关闭弹窗 / 详情卡；输入框内 R 不被吃掉。
 - 离线或 API 失败时可预览动画与表单；失败保留全部输入、显示中文错误，不假装成功，不在本地伪造愿望星。
 - `window.__meteor.state().wishes = {count, loaded, error}`；`refreshWishes()` 供测试与手动刷新。

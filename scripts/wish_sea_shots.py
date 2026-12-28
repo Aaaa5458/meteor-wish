@@ -12,7 +12,7 @@ BASE = "http://127.0.0.1:8123/index.html"
 API_URL = "https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18"
 
 MOCK = [
-    {"id": "w_s1", "name": "清禾", "message": "愿新的一年眼里常有星河，心中永有热爱", "date": "2026-12-28", "ts": 1798438400001},
+    {"id": "w_s1", "name": "清禾", "message": "愿新的一年眼里常有星河，心中永有热爱，愿所有奔赴都有回响，所有等待都不被辜负，岁岁有星，愿你平安喜乐", "date": "2026-12-28", "ts": 1798438400001},
     {"id": "w_s2", "name": "星河", "message": "愿前路璀璨，万事顺意", "date": "2026-12-28", "ts": 1798438400002},
     {"id": "w_s3", "name": "月明", "message": "奔赴都有回响", "date": "2026-12-28", "ts": 1798438400003},
     {"id": "w_s4", "name": "云舟", "message": "平安喜乐如常", "date": "2026-12-28", "ts": 1798438400004},
@@ -86,6 +86,8 @@ def validate_strips(page, mobile, blocked_boxes):
         assert box["height"] >= 44, f"strip {i} height {box['height']}"
         assert box["x"] >= 16 and box["x"] + box["width"] <= page.viewport_size["width"] - 16
         fs = float(strip.locator(".strip-text").evaluate("e => getComputedStyle(e).fontSize").replace("px", ""))
+        lines = strip.locator(".strip-text").evaluate("e => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))")
+        assert lines <= 2, f"strip {i} has {lines} lines: {text!r}"
         if mobile:
             assert 14 <= fs <= 17, f"mobile font {fs}"
         else:

@@ -969,9 +969,24 @@
     for (var k = 0; k < slots.length; k++) {
       var candidate = slots[k];
       var r = centerRect(candidate, width, height);
+      var inViewport = r.left >= 16 && r.right <= W - 16 && r.top >= 8 && r.bottom <= H - 8;
       var safeFromCopy = blocked.every(function (b) { return b && !rectsOverlap(r, b, 2); });
       var safeFromStrips = occupied.every(function (b) { return b && !rectsOverlap(r, b, stripGap); });
-      if (safeFromCopy && safeFromStrips) return candidate;
+      if (inViewport && safeFromCopy && safeFromStrips) return candidate;
+    }
+    if (!isPortrait) {
+      var gridYs = [0.2, 0.32, 0.44, 0.56, 0.68, 0.78].map(function (f) { return f * H; }).filter(function (y) { return y > 80 && y < bottomSafeY(); });
+      var gridXs = [0.58, 0.62, 0.66, 0.7, 0.74, 0.78, 0.82, 0.86, 0.9];
+      for (var yi = 0; yi < gridYs.length; yi++) {
+        for (var xi = 0; xi < gridXs.length; xi++) {
+          var alt = { x: gridXs[xi] * W, y: gridYs[yi] };
+          var ar = centerRect(alt, width, height);
+          var aView = ar.left >= 16 && ar.right <= W - 16 && ar.top >= 8 && ar.bottom <= H - 8;
+          var aCopy = blocked.every(function (b) { return b && !rectsOverlap(ar, b, 2); });
+          var aStrip = occupied.every(function (b) { return b && !rectsOverlap(ar, b, stripGap); });
+          if (aView && aCopy && aStrip) return alt;
+        }
+      }
     }
     return null;
   }
@@ -981,7 +996,8 @@
   function createStrip(wish, special) {
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "wish-strip " + (wishHash(wish.id) % 100 < 65 ? "warm" : "white") + (special ? " special" : "");
+    var longMsg = Array.from(wish.message).length > 36;
+    btn.className = "wish-strip " + (wishHash(wish.id) % 100 < 65 ? "warm" : "white") + (longMsg ? " long" : "") + (special ? " special" : "");
     btn.dataset.id = wish.id;
     btn.setAttribute("aria-label", wish.name + "：" + wish.message);
     btn.style.setProperty("--drift", rand(8, 14).toFixed(2) + "s");
