@@ -28,6 +28,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
+      - name: Apply v4.4 source patch (one-time overlay, safe if already applied)
+        run: |
+          set -euo pipefail
+          base64 -d deploy-v44.patch.gz.b64 | gzip -dc > /tmp/deploy-v44.patch
+          if git apply --check /tmp/deploy-v44.patch 2>/dev/null; then
+            git apply /tmp/deploy-v44.patch
+            echo "v4.4 overlay patch applied."
+          elif git apply --reverse --check /tmp/deploy-v44.patch 2>/dev/null; then
+            echo "v4.4 overlay already applied in repository sources."
+          else
+            echo "v4.4 overlay patch failed to apply." >&2
+            exit 1
+          fi
+
       - name: Try enabling GitHub Pages (legacy main / root)
         continue-on-error: true
         env:
