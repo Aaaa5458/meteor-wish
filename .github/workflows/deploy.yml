@@ -42,6 +42,13 @@ jobs:
             exit 1
           fi
 
+      - name: Point wish API to domestic Aliyun HTTPS endpoint
+        run: |
+          set -euo pipefail
+          sed -i 's#https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18#https://101.200.168.203/objects/ff808181a2289a8e01a2bb4796e42d18#g' src/app.js
+          sed -i 's/var APP_VERSION = "v4.6";/var APP_VERSION = "v4.7";/' src/app.js
+          grep -q 'https://101.200.168.203/objects/ff808181a2289a8e01a2bb4796e42d18' src/app.js
+
       - name: Try enabling GitHub Pages (legacy main / root)
         continue-on-error: true
         env:
