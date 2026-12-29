@@ -96,7 +96,7 @@ jobs:
           if grep -qE '豆包|Doubao|AI生成|由AI' dist/index.html; then echo "dist/index.html contains forbidden text" >&2; exit 1; fi
           if grep -qE '愿新岁有光|btn-template|wish-form-old' dist/index.html; then echo "dist/index.html contains removed template copy/controls" >&2; exit 1; fi
           urls=$(grep -oE 'https?://[^"<>[:space:])]+' dist/index.html | sort -u || true)
-          bad=$(printf '%s\n' "$urls" | grep -vE '^https://api\.restful-api\.dev/objects/|^https://aaaa5458\.github\.io/meteor-wish/' || true)
+          bad=$(printf '%s\n' "$urls" | grep -vE '^https://101\.200\.168\.203/objects/|^https://api\.restful-api\.dev/objects/|^https://aaaa5458\.github\.io/meteor-wish/' || true)
           if [ -n "$bad" ]; then echo "dist/index.html contains non-whitelisted external URLs: $bad" >&2; exit 1; fi
           echo "external URL whitelist ok: $urls"
           ls -la dist
