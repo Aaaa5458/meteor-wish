@@ -87,10 +87,10 @@ with sync_playwright() as p:
     st = pg.evaluate("window.__meteor.state()")
     print("initial state:", st)
     assert st["template"] == "video"
-    assert st["version"] == "v4.4"
+    assert st["version"] == "v4.5"
     assert st["lines"] == FIXED_LINES
     assert st["wishes"]["count"] == 3 and st["wishes"]["loaded"] is True
-    assert pg.locator("#app-version").inner_text().strip() == "v4.4"
+    assert pg.locator("#app-version").inner_text().strip() == "v4.5"
     assert pg.locator("#wish-retry").count() == 1 and pg.locator("#wish-retry").is_hidden()
 
     lines = pg.evaluate("[...document.querySelectorAll('#lines li')].map(e=>e.textContent)")
@@ -105,11 +105,11 @@ with sync_playwright() as p:
     body_text = pg.evaluate("document.body.innerText")
     source = pg.content()
     # 微信分享卡片：短标题、绝对 HTTPS 封面、body 真实 JPG 回退节点
-    assert '<meta name="app-version" content="v4.4">' in source
-    assert "<title>流星寄语_元旦快乐</title>" in source
+    assert '<meta name="app-version" content="v4.5">' in source
+    assert "<title>元旦祝福语</title>" in source
     assert "写下即上传并公开展示，提交后不可删除。" in source
     assert pg.locator("#wish-lock-note").count() == 1
-    assert '<meta property="og:title" content="流星寄语_元旦快乐">' in source
+    assert '<meta property="og:title" content="元旦祝福语">' in source
     assert '<meta property="og:image" content="https://aaaa5458.github.io/meteor-wish/assets/og.jpg">' in source
     assert '<meta property="og:image:secure_url" content="https://aaaa5458.github.io/meteor-wish/assets/og.jpg">' in source
     assert '<meta name="twitter:image" content="https://aaaa5458.github.io/meteor-wish/assets/og.jpg">' in source

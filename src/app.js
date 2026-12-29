@@ -20,7 +20,7 @@
   var LINE_END   = [13.8, 16.6, 19.4, 22.2, 24.8];
 
   /* ---------------- 祝福星海共享后端（GET/PUT，不使用 localStorage） ---------------- */
-  var APP_VERSION = "v4.4";
+  var APP_VERSION = "v4.5";
   var WISH_API_URL = "https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18";
   var WISH_MAX = 300;
   var NAME_MAX = 12;
