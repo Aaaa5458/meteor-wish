@@ -6,7 +6,7 @@
 
 - 在线体验：<https://aaaa5458.github.io/meteor-wish/>
 - 离线单文件：下载 `流星寄语_元旦快乐.html`（即 `dist/index.html`，约 3.5 MB，背景 / 字体 / 脚本全部内联），双击即可在断网环境下播放
-- 微信分享卡片：标题「元旦祝福语」，摘要「我向流星许愿，愿你眼里常有星河，心中永有热爱。」；封面 `https://aaaa5458.github.io/meteor-wish/assets/og.jpg`（1200×630 JPEG），已写绝对 HTTPS 的 `og:image` / `og:image:secure_url` / `og:image:width|height|type` / `twitter:image` / `image_src` / `itemprop=image`，并在 body 顶部保留 300×300 的真实 JPG 回退 `<img>`。
+- 微信分享卡片：标题「流星寄语_元旦快乐」，摘要「我向流星许愿，愿你眼里常有星河，心中永有热爱。」；封面 `https://aaaa5458.github.io/meteor-wish/assets/og.jpg`（1200×630 JPEG），已写绝对 HTTPS 的 `og:image` / `og:image:secure_url` / `og:image:width|height|type` / `twitter:image` / `image_src` / `itemprop=image`，并在 body 顶部保留 300×300 的真实 JPG 回退 `<img>`。
 
 ## 固定文案（唯一一套，逐字不可改）
 
@@ -22,7 +22,7 @@
 
 文案由源码固定，URL 参数、`localStorage` 或旧缓存都不会改变显示内容；页面不读取旧版本遗留的模板 / 自定义心愿键，也不使用 `localStorage` 保存文案或愿望。
 
-## 祝福星海（共享愿望 · v4.5 分享标题统一 + v4.4 网络韧性 + v4.3 整批全屏散布文字条）
+## 祝福星海（共享愿望 · v4.6 标题回退 + v4.4 网络韧性 + v4.3 整批全屏散布文字条）
 
 终帧稳定后，右下角出现低调入口「✎ 写下我的新年祝福」；当前批次的所有祝福条会在约 350ms 错峰内同时升起，铺满全屏安全区域，整批稳定停留约 10 秒后同步快速淡出，再换一批新位置重新弹出，循环往复。
 
