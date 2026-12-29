@@ -259,6 +259,29 @@ html, body {
   display: inline-flex;
   align-items: center;
 }
+.wish-retry {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  color: #ffe3b3;
+  border-color: rgba(255, 210, 150, 0.4);
+  background: rgba(255, 206, 128, 0.08);
+}
+.wish-retry[hidden] { display: none; }
+.wish-retry:disabled { opacity: 0.65; cursor: wait; }
+#app-version {
+  position: fixed;
+  left: 50%;
+  bottom: calc(5px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 5;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: rgba(214, 224, 255, 0.38);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
 
 /* ---------- 祝福文字条层 ---------- */
 #wish-layer {
@@ -524,10 +547,12 @@ html, body {
 }
 
 @media (max-width: 600px) {
-  #wish-dock { gap: 8px; }
+  #wish-dock { gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 24px); }
   #wish-dock .wish-count { font-size: 12px; }
   .wish-entry { min-height: 40px; }
   .wish-entry .ctl-label { display: inline; font-size: 12px; }
+  .wish-retry { min-height: 40px; }
+  .wish-retry .ctl-label { font-size: 12px; }
   .wish-strip { max-width: calc(100vw - 32px); padding: 5px 6px; }
   .strip-text { font-size: clamp(14px, 3.6vw, 17px); }
   .wish-strip.long .strip-text { letter-spacing: -0.02em; }

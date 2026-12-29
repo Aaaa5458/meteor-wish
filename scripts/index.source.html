@@ -6,6 +6,7 @@
   <title>流星寄语_元旦快乐</title>
   <meta name="description" content="我向流星许愿，愿你眼里常有星河，心中永有热爱。">
   <meta name="theme-color" content="#060a20">
+  <meta name="app-version" content="v4.4">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
 
@@ -73,9 +74,11 @@
 
   <!-- 祝福星海入口：终帧后出现，避开左下竖排控件 -->
   <div id="wish-dock">
-    <span id="wish-count" class="wish-count">正在数星…</span>
+    <span id="wish-count" class="wish-count" role="status" aria-live="polite">正在数星…</span>
+    <button id="wish-retry" class="ctl wish-retry" type="button" hidden>↻ <span id="wish-retry-label" class="ctl-label">重试连接星海</span></button>
     <button id="btn-wish-entry" class="ctl wish-entry" type="button">✎ <span class="ctl-label">写下我的新年祝福</span></button>
   </div>
+  <div id="app-version" aria-label="页面版本">v4.4</div>
 
   <!-- 已有祝福文字条层：高于 canvas，低于文案与控件 -->
   <div id="wish-layer" aria-hidden="true"></div>

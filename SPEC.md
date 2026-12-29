@@ -1,4 +1,4 @@
-# 流星寄语 · 元旦快乐 —— 复刻规格（v4.2，2026-12-28）
+# 流星寄语 · 元旦快乐 —— 复刻规格（v4.4，2026-12-29）
 
 参考视频：`/home/user/.doubao/agent_mode/workspace/.sessions/38456418886368002/attachments/live_1798421103892_1_video.mp4`
 （1280×720，30.09s，音轨静音）
@@ -58,7 +58,7 @@
 
 ## 四附、微信分享卡片（2026-12-28 增补）
 
-- 页面 `<title>` 固定「元旦祝福语」；`og:title` / `twitter:title` 同为「元旦祝福语」。
+- 页面 `<title>` 固定「流星寄语_元旦快乐」；`og:title` / `twitter:title` 同为「流星寄语_元旦快乐」。
 - `meta description` / `og:description` / `twitter:description` 统一短句「我向流星许愿，愿你眼里常有星河，心中永有热爱。」，不写整段长祝福。
 - 分享封面：`assets/og.jpg`，1200×630 RGB JPEG、约 175KB、非 webp，画面为银河流星 + 可辨手写「元旦祝福语」「元旦快乐！」。
 - 绝对 HTTPS 地址：`https://aaaa5458.github.io/meteor-wish/assets/og.jpg`，同时写入 `og:image`、`og:image:secure_url`、`og:image:width=1200`、`og:image:height=630`、`og:image:type=image/jpeg`、`twitter:image`、`<link rel="image_src">`、`<meta itemprop="image">`。
@@ -78,7 +78,10 @@
 - 整批稳定停留 9–11s（默认 10s），淡出 ≤650ms（默认 580ms）；淡出完成后 ≤400ms 内下一批整批弹出。整批同步淡出，不使用单条各自生命周期；下一批更换锚点位置。
 - 锚点使用全屏候选网格 + 抖动随机装箱：桌面覆盖约 `0.10W–0.90W` 与 `90px–H−120px`，手机覆盖整屏高度并在宽度允许时左右错位。按真实 `getBoundingClientRect()` 记录 `anchorRect`，做视口内（左右 ≥16px）、条间碰撞（桌面间距 10–12px、手机 8–10px）以及与 `#finale`、`#controls`、`#wish-dock` 的矩形重叠校验。文字层位于主文案层之下，可从标题 / 正文后方经过，但不得遮挡片尾与底部控件；resize 后当前批重新装箱落位。
 - 文字条按钮热区满足整条点击；详情卡关闭按钮热区 ≥36px。所有用户内容只走 `textContent` / `setAttribute`，不拼接 HTML；XSS 载荷不得生成元素。
-- 成功提交后不 reload；成功态短暂展示约 700ms 后自动收起弹窗，以免模态层遮挡底部中央升起的新条。新提交条从屏幕底部中央升起，带约 2.8s 高亮光晕呼吸与轻微上升；优先占用当前批空闲位置，无空闲时移除最靠下普通条后补入当前批，不打断整批节奏。同时显示 `role=status` / `aria-live=polite` 的 toast「已点亮你的愿望星」，约 2.5s 自动消失。
+- 写愿望表单在隐私提示下固定显示提示条「写下即上传并公开展示，提交后不可删除。」；前端不提供删除入口，提交成功即写入共享对象。
+- 成功提交后不 reload；成功态短暂展示约 700ms 后自动收起弹窗，以免模态层遮挡底部中央升起的新条。
+- 网络韧性 v4.4：GET 15s / PUT 20s AbortController 超时；首屏失败按 800/1600/3000ms 重试并每 6.5s 自动重连，`online` / `visibilitychange` 触发立即重连；错误态提供「重试连接星海」按钮；提交失败保留待提交愿望与稳定 id，可手动「重试提交」；主视觉不阻塞，成功读取后才启动共享星池。
+- 页面版本 `v4.4`：`<meta name="app-version" content="v4.4">`、可见页脚版本号与 `window.__meteor.state().version` 同步。新提交条从屏幕底部中央升起，带约 2.8s 高亮光晕呼吸与轻微上升；优先占用当前批空闲位置，无空闲时移除最靠下普通条后补入当前批，不打断整批节奏。同时显示 `role=status` / `aria-live=polite` 的 toast「已点亮你的愿望星」，约 2.5s 自动消失。
 - 详情卡显示完整名字、完整祝福语、日期；弹窗 / 详情卡打开期间 R 键不重播；Esc 先关闭弹窗 / 详情卡；输入框内 R 不被吃掉。
 - 离线或 API 失败时可预览动画与表单；失败保留全部输入、显示中文错误，不假装成功，不在本地伪造愿望星。
 - `window.__meteor.state().wishes = {count, loaded, error}`；`refreshWishes()` 供测试与手动刷新。

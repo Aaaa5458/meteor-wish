@@ -20,10 +20,14 @@
   var LINE_END   = [13.8, 16.6, 19.4, 22.2, 24.8];
 
   /* ---------------- 祝福星海共享后端（GET/PUT，不使用 localStorage） ---------------- */
+  var APP_VERSION = "v4.4";
   var WISH_API_URL = "https://api.restful-api.dev/objects/ff808181a2289a8e01a2bb4796e42d18";
   var WISH_MAX = 300;
   var NAME_MAX = 12;
   var MSG_MAX = 50;
+  var WISH_READ_TIMEOUT_MS = 15000;
+  var WISH_WRITE_TIMEOUT_MS = 20000;
+  var WISH_RETRY_DELAYS = [800, 1600, 3000, 6500];
 
   /* ---------------- 时间轴节点（秒） ---------------- */
   var T = {
@@ -58,6 +62,8 @@
 
   var wishDock = document.getElementById("wish-dock");
   var wishCount = document.getElementById("wish-count");
+  var wishRetry = document.getElementById("wish-retry");
+  var wishRetryLabel = document.getElementById("wish-retry-label");
   var btnWishEntry = document.getElementById("btn-wish-entry");
   var wishLayer = document.getElementById("wish-layer");
   var wishDialog = document.getElementById("wish-dialog");
@@ -90,7 +96,11 @@
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var rafId = 0;
   var lastTs = 0;
-  var wishState = { wishes: [], loaded: false, error: null, submitting: false, dialogOpen: false, cardOpen: false, recent: [], active: [], batchCursor: 0, timers: { rise: [], hold: null, fade: null, next: null }, started: false };
+  var wishState = {
+    wishes: [], loaded: false, error: null, refreshing: false, retryStep: 0, retryTimer: null,
+    lastLoadedAt: 0, pending: null, submitting: false, dialogOpen: false, cardOpen: false,
+    recent: [], active: [], batchCursor: 0, timers: { rise: [], hold: null, fade: null, next: null }, started: false
+  };
   var WISH_HOLD_MS = 10000;
   var WISH_FADE_MS = 580;
   var WISH_NEXT_GAP_MS = 350;
@@ -801,6 +811,7 @@
       var visible = 0;
       for (var i = 0; i < meteors.length; i++) if (meteorVisible(meteors[i])) visible++;
       return {
+        version: APP_VERSION,
         t: state.t,
         playing: state.playing,
         finished: state.finished,
@@ -848,10 +859,48 @@
     return { id: id, name: name, message: message, date: date, ts: ts, x: null, y: null };
   }
 
+  function normalizeNetError(err, timeoutMs) {
+    if (err && (err.name === "AbortError" || err.name === "TimeoutError")) {
+      var te = new Error("请求超时");
+      te.name = "TimeoutError";
+      te.timeoutMs = timeoutMs;
+      return te;
+    }
+    return err || new Error("network-error");
+  }
+
+  function fetchJsonWithTimeout(url, options, timeoutMs) {
+    if (typeof AbortController === "undefined") {
+      return fetch(url, options).then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      });
+    }
+    var controller = new AbortController();
+    var timer = setTimeout(function () { try { controller.abort(); } catch (e) {} }, timeoutMs);
+    var opts = {};
+    if (options) for (var k in options) if (Object.prototype.hasOwnProperty.call(options, k)) opts[k] = options[k];
+    opts.signal = controller.signal;
+    return fetch(url, opts).then(function (res) {
+      return res.text().then(function (text) {
+        clearTimeout(timer);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        try { return text ? JSON.parse(text) : {}; } catch (e) { throw new Error("invalid-json"); }
+      }, function (err) {
+        clearTimeout(timer);
+        throw normalizeNetError(err, timeoutMs);
+      });
+    }, function (err) {
+      clearTimeout(timer);
+      throw normalizeNetError(err, timeoutMs);
+    });
+  }
+
   async function readWishList() {
-    var res = await fetch(WISH_API_URL, { cache: "no-store", headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    var obj = await res.json();
+    var obj = await fetchJsonWithTimeout(WISH_API_URL, {
+      cache: "no-store",
+      headers: { Accept: "application/json" }
+    }, WISH_READ_TIMEOUT_MS);
     var arr = obj && obj.data && Array.isArray(obj.data.wishes) ? obj.data.wishes : [];
     return arr.map(normalizeWish).filter(Boolean).sort(wishByTs).slice(-WISH_MAX);
   }
@@ -861,50 +910,122 @@
       name: "meteor-wish-wishes",
       data: { app: "meteor-wish-wishes-v1", updatedAt: Date.now(), wishes: list }
     };
-    var res = await fetch(WISH_API_URL, {
+    return fetchJsonWithTimeout(WISH_API_URL, {
       method: "PUT",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(body)
-    });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    return res.json();
+    }, WISH_WRITE_TIMEOUT_MS);
   }
 
-  async function refreshWishes() {
+  function clearWishRetry() {
+    clearTimeout(wishState.retryTimer);
+    wishState.retryTimer = null;
+  }
+
+  function scheduleWishRetry() {
+    clearWishRetry();
+    if (!wishState.error) return;
+    var idx = Math.min(Math.max(wishState.retryStep - 1, 0), WISH_RETRY_DELAYS.length - 1);
+    var delay = WISH_RETRY_DELAYS[idx];
+    wishState.retryTimer = setTimeout(function () {
+      wishState.retryTimer = null;
+      refreshWishes("auto");
+    }, delay);
+  }
+
+  async function refreshWishes(reason) {
+    if (wishState.refreshing) return false;
+    wishState.refreshing = true;
+    clearWishRetry();
+    updateWishDock();
     try {
-      wishState.wishes = await readWishList();
+      var list = await readWishList();
+      wishState.wishes = list;
       wishState.loaded = true;
       wishState.error = null;
+      wishState.retryStep = 0;
+      wishState.lastLoadedAt = Date.now();
+      renderWishStrips();
+      if (wishLayer.classList.contains("active") && wishState.loaded && !wishState.started) startWishPool();
+      updateWishDock();
+      return true;
     } catch (err) {
-      wishState.loaded = true;
       wishState.error = err;
+      wishState.retryStep += 1;
+      renderWishStrips();
+      updateWishDock();
+      scheduleWishRetry();
+      return false;
+    } finally {
+      wishState.refreshing = false;
+      updateWishDock();
     }
-    renderWishStrips();
-    updateWishDock();
+  }
+
+  function retryWishesNow() {
+    if (wishState.refreshing) return;
+    clearWishRetry();
+    wishState.retryStep = 0;
+    refreshWishes("manual");
+  }
+
+  function getPendingWish(name, message) {
+    var p = wishState.pending;
+    if (!p) {
+      p = { id: makeWishId(), name: name, message: message, date: todayDate(), ts: Date.now(), x: null, y: null };
+      wishState.pending = p;
+    } else {
+      p.name = name;
+      p.message = message;
+      p.x = null;
+      p.y = null;
+    }
+    return p;
   }
 
   async function submitWish(name, message) {
     if (wishState.submitting) throw new Error("正在提交中，请稍候");
-    var id = makeWishId();
-    var wish = { id: id, name: name, message: message, date: todayDate(), ts: Date.now(), x: null, y: null };
+    var wish = getPendingWish(name, message);
+    var id = wish.id;
     wishState.submitting = true;
     try {
       var lastErr = null;
-      for (var attempt = 1; attempt <= 5; attempt++) {
+      for (var attempt = 1; attempt <= 2; attempt++) {
         var current;
-        try { current = await readWishList(); } catch (e) { lastErr = e; await sleep(rand(120, 500)); continue; }
-        if (!current.some(function (w) { return w.id === id; })) current.push(wish);
+        try { current = await readWishList(); } catch (e) {
+          lastErr = e;
+          if (attempt < 2) await sleep(800);
+          continue;
+        }
+        var found = -1;
+        for (var i = 0; i < current.length; i++) if (current[i].id === id) { found = i; break; }
+        if (found >= 0) current[found] = wish; else current.push(wish);
         current = current.sort(wishByTs).slice(-WISH_MAX);
-        try { await putWishList(current); } catch (e) { lastErr = e; await sleep(rand(120, 500)); continue; }
+        try { await putWishList(current); } catch (e) {
+          lastErr = e;
+          if (attempt < 2) await sleep(1600);
+          continue;
+        }
         await sleep(450);
-        var verify = await readWishList();
+        var verify;
+        try { verify = await readWishList(); } catch (e) {
+          lastErr = e;
+          if (attempt < 2) await sleep(800);
+          continue;
+        }
         if (verify.some(function (w) { return w.id === id; })) {
           wishState.wishes = verify;
+          wishState.loaded = true;
+          wishState.error = null;
+          wishState.retryStep = 0;
+          wishState.lastLoadedAt = Date.now();
+          wishState.pending = null;
+          clearWishRetry();
           onWishSaved(wish);
           return wish;
         }
         lastErr = new Error("verify-missing");
-        await sleep(rand(120, 500));
+        if (attempt < 2) await sleep(800);
       }
       throw lastErr || new Error("submit-failed");
     } finally {
@@ -1190,9 +1311,18 @@
 
   function updateWishDock() {
     if (!wishCount) return;
-    wishCount.textContent = wishState.loaded
-      ? (wishState.error ? "星海暂未连上" : "已有 " + wishState.wishes.length + " 颗愿望星")
-      : "正在数星…";
+    if (wishState.error) {
+      wishCount.textContent = wishState.refreshing ? "正在重连星海…" : "星海暂未连上";
+    } else if (wishState.loaded) {
+      wishCount.textContent = "已有 " + wishState.wishes.length + " 颗愿望星";
+    } else {
+      wishCount.textContent = "正在数星…";
+    }
+    if (wishRetry) {
+      wishRetry.hidden = !wishState.error;
+      wishRetry.disabled = !!wishState.refreshing;
+      if (wishRetryLabel) wishRetryLabel.textContent = wishState.refreshing ? "正在重连…" : "重试连接星海";
+    }
   }
 
   function syncWishCounts() {
@@ -1205,15 +1335,28 @@
     wishError.hidden = false;
   }
 
+  function syncPendingDraft() {
+    if (!wishState.pending) return;
+    wishState.pending.name = Array.from(wishName.value.trim()).slice(0, NAME_MAX).join("");
+    wishState.pending.message = Array.from(wishMessage.value.trim()).slice(0, MSG_MAX).join("");
+  }
+
   function resetWishForm() {
     wishFormView.hidden = false;
     wishSuccessView.hidden = true;
     wishError.hidden = true;
-    wishName.value = "";
-    wishMessage.value = "";
-    syncWishCounts();
     wishSubmit.disabled = false;
-    wishSubmit.textContent = "放一颗愿望星 ✦";
+    if (wishState.pending) {
+      wishName.value = wishState.pending.name;
+      wishMessage.value = wishState.pending.message;
+      wishSubmit.textContent = "重试提交 ✦";
+      showWishError("上次的愿望已保留，点击“重试提交”即可。");
+    } else {
+      wishName.value = "";
+      wishMessage.value = "";
+      wishSubmit.textContent = "放一颗愿望星 ✦";
+    }
+    syncWishCounts();
   }
 
   function openWishDialog() {
@@ -1248,8 +1391,9 @@
 
   function initWishUI() {
     btnWishEntry.addEventListener("click", function (e) { e.stopPropagation(); openWishDialog(); });
-    wishName.addEventListener("input", syncWishCounts);
-    wishMessage.addEventListener("input", syncWishCounts);
+    wishRetry.addEventListener("click", function (e) { e.stopPropagation(); retryWishesNow(); });
+    wishName.addEventListener("input", function () { syncWishCounts(); syncPendingDraft(); });
+    wishMessage.addEventListener("input", function () { syncWishCounts(); syncPendingDraft(); });
 
     wishCancel.addEventListener("click", function (e) { e.stopPropagation(); closeWishDialog(); });
     wishClose.addEventListener("click", function (e) { e.stopPropagation(); closeWishDialog(); });
@@ -1277,10 +1421,12 @@
         clearTimeout(wishAutoCloseTimer);
         wishAutoCloseTimer = setTimeout(function () { closeWishDialog(); }, 700);
       } catch (err) {
-        var offline = err && err.name === "TypeError";
-        showWishError(offline ? "离线预览中，联网后才能把祝福送进共享星海" : "愿望星暂时没能升入星海，请稍后再试");
+        var offline = navigator.onLine === false || (err && err.name === "TypeError");
+        showWishError(offline
+          ? "离线预览中，愿望已保留，联网后点击“重试提交”即可。"
+          : "愿望星暂时没能升入星海，内容已保留，请点击“重试提交”。");
         wishSubmit.disabled = false;
-        wishSubmit.textContent = "放一颗愿望星 ✦";
+        wishSubmit.textContent = "重试提交 ✦";
       }
     });
 
@@ -1294,8 +1440,15 @@
       if (e.key === "Escape" && wishState.cardOpen) closeWishCard();
     });
 
+    window.addEventListener("online", function () {
+      if (wishState.error || !wishState.loaded) retryWishesNow();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && (wishState.error || !wishState.loaded)) retryWishesNow();
+    });
+
     syncWishCounts();
-    refreshWishes();
+    refreshWishes("initial");
   }
 
   /* ============================================================
